@@ -125,7 +125,7 @@ describe("ToolCard outcome", () => {
     expect(screen.getByLabelText("running")).toBeTruthy();
   });
 
-  it("shows the red card and error_outline for an error, whatever the text", () => {
+  it("shows the red header and error_outline for an error, whatever the text", () => {
     const { container } = renderOutcome('pods "x" not found', "error");
     expect(screen.getByLabelText("error").textContent).toBe("error_outline");
     expect(card(container)).toContain("errorCard");

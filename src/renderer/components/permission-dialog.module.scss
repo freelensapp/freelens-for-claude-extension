@@ -126,9 +126,17 @@
   color: var(--colorError, #e06c75);
 }
 
+// A decided request reads as a line of the transcript, like a tool card: no frame.
 .resolved {
-  border-color: rgba(127, 127, 127, 0.35);
-  background: rgba(127, 127, 127, 0.06);
+  border: none;
+  border-radius: 0;
+  background: transparent;
+
+  .section {
+    margin-left: 0.3em;
+    padding: 0.2em 0 0.4em 0.8em;
+    border-left: 2px solid rgba(127, 127, 127, 0.25);
+  }
 }
 
 .resolvedSummary {
@@ -136,7 +144,7 @@
   align-items: center;
   gap: 0.5em;
   width: 100%;
-  padding: 0.4em 0.8em;
+  padding: 0.15em 0;
   cursor: pointer;
   border: none;
   background: transparent;
@@ -147,7 +155,7 @@
 }
 
 .resolvedTitle {
-  opacity: 0.75;
+  color: var(--textColorDimmed, rgba(127, 127, 127, 0.9));
 }
 
 .approvedTag {

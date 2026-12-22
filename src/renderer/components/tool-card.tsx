@@ -252,7 +252,7 @@ const OUTCOME_ICONS: Record<ToolOutcome, { material: string; label: string; clas
  * A collapsible card pairing a tool call with its result. Collapsed it shows the
  * short tool name, a compact argument summary, and an animated dot while the
  * call is still running, or how it ended; expanded it shows the input and the
- * result summary. A failed call has a red card. A kubectl or helm call shows
+ * result summary. A failed call has a red header. A kubectl or helm call shows
  * the preparation of its kubectl under the header, collapsed or expanded.
  */
 export function ToolCard({ toolName, input, result, outcome, childCalls, preparation }: ToolCardProps) {
