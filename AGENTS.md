@@ -131,7 +131,8 @@ src/
   common/
     bridge-store.ts        # ExtensionStore: bridge port synced main -> renderer (token always empty); IPC channel + BridgeConnection type
     session-store.ts       # ChatSessionStore: per-cluster sessionId + permission mode + model
-    preferences-store.ts   # PreferencesStore: pod logs, agent rules, path override, default model, MCP config, subagents, auto-compact window, idle compaction, prompt shortcuts
+    preferences-store.ts   # PreferencesStore: pod logs, base prompt, agent rules, path override, default model, MCP config, subagents, auto-compact window, idle compaction, prompt shortcuts
+    base-prompt.ts         # default base prompt of the chats, and the text added to the system prompt (renderer-free)
     ask-claude.ts          # questions, context sources and the prompt of the "Ask Claude" dialog (renderer-free)
     prompt-shortcuts.ts    # built-in quick-prompt chips + parser for the promptShortcuts preference (renderer-free)
     protocol.ts            # shared request/response and SSE event types (usage, context, compaction, model, retry, thinking, local command output, tool_progress, tool result outcome, turn_stopped, parentCallId, mcp/slash meta); ClusterUsageResponse (/usage dialog data), ClusterContextResponse (/context donut data)
@@ -264,6 +265,14 @@ for the update. Do not fall back to `argv` for an older version. The user's MCP
 servers, whose `env` and `headers` hold tokens too, go over stdin by the SDK's
 default (`mcpServersDelivery`), which needs 2.1.326. Raise the minimum when an
 SDK option needs a newer Claude Code.
+
+The system prompt of a chat is the `claude_code` preset with the base prompt and
+the custom agent rules of the preferences appended (`base-prompt.ts`). The base
+prompt is the default unless the user turned `basePromptEnabled` on; the
+preferences page hides it until then. The store keeps an empty string for a text
+equal to the default, so only a user who changed the prompt misses the default
+of a later version. So a change of the tools that needs a new instruction must
+not rely on the default alone: put it into the description of the tool.
 
 The auto-compact window of the preferences goes into the same `settings`.
 Claude Code reads it once, when it starts: `applyFlagSettings` accepts the key

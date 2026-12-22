@@ -5,6 +5,7 @@
 
 import { Renderer } from "@freelensapp/extensions";
 import { useState } from "react";
+import { basePromptToStore, CLUSTER_NAME_PLACEHOLDER, DEFAULT_BASE_PROMPT } from "../../common/base-prompt";
 import {
   MIN_AUTO_COMPACT_WINDOW,
   MIN_IDLE_COMPACTION_TOKENS,
@@ -69,6 +70,8 @@ export function PreferencesInput() {
   const prefs = store();
   const [claudeCodePath, setClaudeCodePath] = useState(prefs.claudeCodePath);
   const [defaultModel, setDefaultModel] = useState(prefs.defaultModel);
+  const [basePromptEnabled, setBasePromptEnabled] = useState(prefs.basePromptEnabled);
+  const [basePrompt, setBasePrompt] = useState(prefs.basePrompt || DEFAULT_BASE_PROMPT);
   const [customAgentRules, setCustomAgentRules] = useState(prefs.customAgentRules);
   const [podLogsRequireApproval, setPodLogsRequireApproval] = useState(prefs.podLogsRequireApproval);
   const [podLogsTailLines, setPodLogsTailLines] = useState(String(prefs.podLogsTailLines));
@@ -90,6 +93,16 @@ export function PreferencesInput() {
     const value = event.target.value;
     setDefaultModel(value);
     prefs.defaultModel = value;
+  };
+
+  const onBasePromptEnabledChange = (checked: boolean) => {
+    setBasePromptEnabled(checked);
+    prefs.basePromptEnabled = checked;
+  };
+
+  const onBasePromptChange = (value: string) => {
+    setBasePrompt(value);
+    prefs.basePrompt = basePromptToStore(value);
   };
 
   const onRulesChange = (value: string) => {
@@ -316,6 +329,36 @@ export function PreferencesInput() {
           JSON array of {'{ "title", "prompt" }'} shown as chips above the message input.
         </div>
       </div>
+
+      <div className={styles.field}>
+        <Switch checked={basePromptEnabled} onChange={onBasePromptEnabledChange}>
+          Change the base prompt
+        </Switch>
+        <div className={styles.hint}>
+          The base prompt tells the agent how to use the tools of this extension. A changed one is not updated with the
+          extension; for instructions of your own, the custom agent rules are the better place. Applied at the next new
+          chat.
+        </div>
+      </div>
+
+      {basePromptEnabled ? (
+        <div className={styles.field}>
+          <SubTitle title="Base prompt" />
+          <TextEditor
+            id="base-prompt"
+            label="Base prompt"
+            language="plaintext"
+            value={basePrompt}
+            onChange={onBasePromptChange}
+            height={180}
+          />
+          <div className={styles.hint}>
+            Added to the system prompt of Claude Code in every chat; {CLUSTER_NAME_PLACEHOLDER} stands for the name of
+            the cluster. Clear it to return to the default. It only guides the agent: what may run is decided by the
+            permission mode.
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
