@@ -41,7 +41,8 @@ describe("PermissionBroker", () => {
 
     expect(broker.resolve(requestId, "allow")).toBe("ok");
     expect(await decision).toEqual({ behavior: "allow" });
-    expect(events.some((e) => e.type === "permission_resolved")).toBe(true);
+    const resolved = events.find((e) => e.type === "permission_resolved");
+    expect(resolved?.data).toEqual({ requestId, behavior: "allow", reason: undefined });
   });
 
   it("manual mode: deny returns the exact denial message", async () => {
@@ -78,7 +79,7 @@ describe("PermissionBroker", () => {
       SessionEvent,
       { type: "permission_resolved" }
     >;
-    expect(resolved.data.behavior).toBe("allow");
+    expect(resolved.data).toMatchObject({ behavior: "allow", automatic: true });
   });
 
   it("captures a backup and computes a diff only for updates", async () => {
@@ -220,7 +221,9 @@ describe("PermissionBroker", () => {
     const decision = await broker.decideMutating("freelens_kubectl", { args: ["delete", "pod", "web"] });
     expect(decision).toEqual({ behavior: "allow" });
     expect(events.filter((e) => e.type === "permission_request")).toHaveLength(1);
-    expect(events.filter((e) => e.type === "permission_resolved")).toHaveLength(1);
+    const resolved = events.filter((e) => e.type === "permission_resolved");
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0].data).toMatchObject({ behavior: "allow", automatic: true });
   });
 
   it("external mcp tools are denied in autoReadOnly mode", async () => {

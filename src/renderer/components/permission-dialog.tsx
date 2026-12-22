@@ -40,11 +40,14 @@ interface PermissionResolution {
   reason?: string;
   /** Nobody decided: the user stopped the turn while the request was pending. */
   stopped?: boolean;
+  /** Nobody was asked: the permission mode allowed the call. */
+  automatic?: boolean;
 }
 
-/** The tag and its class of a resolved request; a stopped one is neutral, as its stopped tool card is. */
+/** The tag and its class of a resolved request. Only a decision of the user has a color. */
 function resolutionTag(resolution: PermissionResolution): { label: string; className: string } {
-  if (resolution.stopped) return { label: "Stopped", className: styles.stoppedTag };
+  if (resolution.stopped) return { label: "Stopped", className: styles.neutralTag };
+  if (resolution.automatic) return { label: "Auto-approved", className: styles.neutralTag };
   return resolution.behavior === "allow"
     ? { label: "Approved", className: styles.approvedTag }
     : { label: "Denied", className: styles.deniedTag };

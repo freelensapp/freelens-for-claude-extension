@@ -28,6 +28,12 @@ describe("PermissionDialog resolved", () => {
     expect(screen.getByText("Approved").className).toContain("approvedTag");
   });
 
+  it("says Auto-approved, neutrally, for a request the permission mode allowed", () => {
+    renderResolved({ requestId: "r1", behavior: "allow", automatic: true });
+    expect(screen.getByText("Auto-approved").className).toContain("neutralTag");
+    expect(screen.queryByText("Approved")).toBeNull();
+  });
+
   it("says Denied in red for a request the user denied", () => {
     renderResolved({ requestId: "r1", behavior: "deny" });
     expect(screen.getByText("Denied").className).toContain("deniedTag");
@@ -35,7 +41,7 @@ describe("PermissionDialog resolved", () => {
 
   it("says Stopped, neutrally, for a request pending when the user stopped the turn", () => {
     renderResolved({ requestId: "r1", behavior: "deny", stopped: true });
-    expect(screen.getByText("Stopped").className).toContain("stoppedTag");
+    expect(screen.getByText("Stopped").className).toContain("neutralTag");
     expect(screen.queryByText("Denied")).toBeNull();
     expect(screen.getByText("RUN KUBECTL")).toBeTruthy();
   });

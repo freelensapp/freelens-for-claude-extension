@@ -128,7 +128,7 @@ export class PermissionBroker {
     if (this.mode === "yolo" || (this.mode === "auto" && !isDestructiveCall(shortName, input))) {
       // Record what auto-approval did: request immediately followed by an allow.
       this.resolvedIds.add(requestId);
-      this.emit(sessionEvent("permission_resolved", { requestId, behavior: "allow" }));
+      this.emit(sessionEvent("permission_resolved", { requestId, behavior: "allow", automatic: true }));
       return { behavior: "allow" };
     }
 

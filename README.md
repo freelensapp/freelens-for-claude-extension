@@ -197,6 +197,8 @@ process; a problem Freelens went on from stays in the card as a warning.
   chat comes back in the last of the other modes.
 - The approval card shows the proposed manifest as YAML, a backup of the
   current resource, and a diff for updates and patches.
+- A change that Auto or YOLO runs without asking stays in the transcript as
+  **Auto-approved**, apart from the ones you **Approved** yourself.
 - In the Manual mode, a preference (on by default) requires your consent
   before Claude reads pod logs.
 - Claude Code's own shell and filesystem tools (`Bash`, `Edit`, `Write`, …)

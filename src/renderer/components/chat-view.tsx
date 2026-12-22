@@ -71,7 +71,7 @@ type ChatItem =
       kind: "permission";
       requestId: string;
       request: PermissionRequest;
-      resolution?: { behavior: PermissionBehavior; reason?: string; stopped?: boolean };
+      resolution?: { behavior: PermissionBehavior; reason?: string; stopped?: boolean; automatic?: boolean };
     };
 
 interface UsageTotals {
@@ -266,6 +266,7 @@ function reducer(state: ChatState, action: ChatAction): ChatState {
                   behavior: action.data.behavior,
                   reason: action.data.reason,
                   stopped: action.data.stopped,
+                  automatic: action.data.automatic,
                 },
               }
             : item,

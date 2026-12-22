@@ -21,6 +21,6 @@ declare const classNames: {
   readonly resolvedTitle: "resolvedTitle";
   readonly approvedTag: "approvedTag";
   readonly deniedTag: "deniedTag";
-  readonly stoppedTag: "stoppedTag";
+  readonly neutralTag: "neutralTag";
 };
 export = classNames;

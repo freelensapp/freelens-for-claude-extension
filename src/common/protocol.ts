@@ -332,8 +332,15 @@ export interface SessionEventMap {
    * A pending permission request was resolved (by the user or automatically).
    * `stopped` marks a request that nobody decided: the user stopped the turn
    * while it was pending, so it is denied to the model and shown as stopped.
+   * `automatic` marks one that the permission mode allowed without asking.
    */
-  permission_resolved: { requestId: string; behavior: PermissionBehavior; reason?: string; stopped?: boolean };
+  permission_resolved: {
+    requestId: string;
+    behavior: PermissionBehavior;
+    reason?: string;
+    stopped?: boolean;
+    automatic?: boolean;
+  };
   /** Session metadata pushed to a new subscriber before the transcript replay. */
   session_meta: {
     permissionMode: PermissionMode;
