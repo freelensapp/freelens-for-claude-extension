@@ -13,6 +13,7 @@ import {
   normalizeAutoCompactWindow,
   normalizeIdleCompactionTokens,
   PreferencesStore,
+  startsRemoteControl,
 } from "./preferences-store";
 
 describe("PreferencesStore", () => {
@@ -23,6 +24,7 @@ describe("PreferencesStore", () => {
     expect(store.basePromptEnabled).toBe(false);
     expect(store.basePrompt).toBe("");
     expect(store.customAgentRules).toBe("");
+    expect(store.autoRemoteControl).toBe(false);
     expect(store.claudeCodePath).toBe("");
     expect(store.defaultModel).toBe("");
     expect(store.mcpEnabled).toBe(false);
@@ -100,6 +102,20 @@ describe("PreferencesStore", () => {
     const restored = new PreferencesStore();
     restored.fromStore(model);
     expect(restored.clusterRules).toEqual({ a: "Production." });
+  });
+
+  it("keeps the Remote Control of each cluster, which wins over the one of every chat", () => {
+    const store = new PreferencesStore();
+    store.autoRemoteControl = true;
+    store.setClusterRemoteControl("a", "off");
+    store.setClusterRemoteControl("b", "on");
+    store.setClusterRemoteControl("b", "default");
+    const model = structuredClone(store.toJSON());
+    expect(model.clusterRemoteControl).toEqual({ a: "off" });
+    const restored = new PreferencesStore();
+    restored.fromStore(model);
+    expect(startsRemoteControl(restored, "a")).toBe(false);
+    expect(startsRemoteControl(restored, "b")).toBe(true);
   });
 
   it("fromStore fills missing fields with defaults", () => {

@@ -10,7 +10,7 @@ import type { Query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 
 describe("approvalGuard", () => {
   it("asks for every gated tool, and names an external server as Claude Code does", () => {
-    const { permissions, disableAutoMode } = approvalGuard(["my server.x"]);
+    const { permissions } = approvalGuard(["my server.x"]);
     expect(permissions?.ask).toEqual(
       expect.arrayContaining([
         "mcp__freelens-kube__freelens_kubectl",
@@ -22,7 +22,6 @@ describe("approvalGuard", () => {
     // The other reads are allowed without a question.
     expect(permissions?.ask).not.toContain("mcp__freelens-kube__freelens_resources");
     expect(permissions?.disableBypassPermissionsMode).toBe("disable");
-    expect(disableAutoMode).toBe("disable");
   });
 });
 

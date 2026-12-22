@@ -65,7 +65,8 @@ export function RemoteDialog({ remote, onSwitch, onClose }: RemoteDialogProps) {
               </p>
             ) : null}
             <p className={styles.hint}>
-              It works while Freelens runs and the cluster is connected, until you turn it off or start a new chat.
+              It works while Freelens runs and the cluster is connected, until you turn it off. Clearing the
+              conversation clears it in both places.
             </p>
           </>
         ) : (

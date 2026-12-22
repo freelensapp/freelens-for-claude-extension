@@ -131,7 +131,7 @@ src/
   common/
     bridge-store.ts        # ExtensionStore: bridge port synced main -> renderer (token always empty); IPC channel + BridgeConnection type
     session-store.ts       # ChatSessionStore: per-cluster sessionId + permission mode + model
-    preferences-store.ts   # PreferencesStore: pod logs, base prompt, agent rules, cluster rules, path override, default model, MCP config, subagents, auto-compact window, idle compaction, prompt shortcuts, whether the built-in ones stay during a chat
+    preferences-store.ts   # PreferencesStore: pod logs, base prompt, agent rules, cluster rules, Remote Control at the start (all chats, and by cluster), path override, default model, MCP config, subagents, auto-compact window, idle compaction, prompt shortcuts, whether the built-in ones stay during a chat
     base-prompt.ts         # default base prompt of the chats, and the text added to the system prompt (renderer-free)
     ask-claude.ts          # questions, context sources and the prompt of the "Ask Claude" dialog (renderer-free)
     prompt-shortcuts.ts    # built-in quick-prompt chips + parser for the promptShortcuts preference (renderer-free)
@@ -199,7 +199,7 @@ src/
       code-viewer.tsx      # read-only code block in the host's MonacoEditor, with language label and copy button
       menu-entry.tsx       # "Ask Claude" kube object menu item, generic over the host's model class; opens the dialog
       ask-claude-dialog.tsx # "Ask Claude" dialog in the host's Dialog: question, context to read, time range, preview
-      cluster-settings.tsx # the extension's tab in the settings of a cluster: cluster rules
+      cluster-settings.tsx # the extension's tab in the settings of a cluster: cluster rules, Remote Control
       text-editor.tsx      # field of several lines in the host's MonacoEditor, for the preferences and the cluster settings
       preferences.tsx      # preferences page body + hint (the texts of several lines in the host's MonacoEditor)
       markdown.tsx         # react-markdown wrapper (code blocks, links)
@@ -312,9 +312,26 @@ the cache:
   chat, as no settings file is loaded.
 
 The permission mode of a chat (`PERMISSION_MODES` in `protocol.ts`) is
-decided by `PermissionBroker` alone; the SDK always runs in its `default`
-mode, whose `auto` would let a model approve calls that never reach
-`canUseTool`. Both classifiers of kubectl and helm calls fail towards asking.
+decided by `PermissionBroker` alone. Its modes are those of the Claude app, and
+`syncClaudeMode` brings Claude Code into the same one (`CLAUDE_MODES`), so that a
+remote client shows it and Claude plans in `plan`; `yolo` has none there and runs
+as `auto`. In `auto` a model of Claude Code approves calls that never reach
+`canUseTool`, so two things keep the decision here: the `ask` rules of
+`approvalGuard`, which win over that model, also in a subagent, and `tools`, which
+offers only the listed built-in tools (`BUILTIN_TOOLS`), as no rule covers the
+rest. Where `auto` is not available Claude Code stays in `default`, and the broker
+decides the same.
+
+In `plan` Claude writes the plan as a message and calls `ExitPlanMode`, whose
+approval card comes from `decidePlan`. The steps of Claude Code end in a file with
+the plan instead, which `planModeInstructions` replaces, as `Write` is not
+offered; without them the plan is empty. Claude can still skip the message, so
+the call is refused, with a request to write it, unless a message comes after the
+last other call (`planShown`). After the approval Claude Code goes back
+to the mode before `plan` by itself.
+
+`acceptEdits` runs the tools that write one resource (`isEditCall`). Both
+classifiers of kubectl and helm calls fail towards asking.
 `cli-read-only.ts` lists the commands and the flags of a read, because a flag
 can turn a read into something else (`get --raw` reaches service proxies,
 `-f` and `-o jsonpath-file=` read local files, `--server` sends the
@@ -323,7 +340,7 @@ without asking, so an unknown command, `exec` and a plugin included, asks.
 Add a command or a flag there only with a test of what it must not let
 through. A tool of an external MCP server counts as a mutation whatever its
 annotations say, as nothing verifies them. A stored mode that this version
-does not have loads as `manual`, never as a mode that asks less. `yolo` is
+does not have loads as `manual`, but `autoReadOnly`, which `plan` replaced, as `plan`. `yolo` is
 accepted only while the `yoloModeEnabled` preference is on; `SessionManager`
 checks it and observes the preference, so turning it off ends the mode in
 every chat, whatever the frames show.
@@ -340,16 +357,35 @@ client must not get around `PermissionBroker`:
   `MUTATING_TOOL_NAMES`, or it needs a rule there. The rule names a server as
   Claude Code does in the names of the tools, with `_` for other characters; a
   rule with the name as configured matches nothing, without a word.
-- It can switch the permission mode of Claude Code. `auto` and
-  `bypassPermissions` are turned off in the settings, and from any other the
-  session goes back to `default`, as `dontAsk` would refuse what the broker
-  allows.
+- It can switch the permission mode of Claude Code, and the chat follows
+  (`claudeModeChanged`). A `status` message reports a change; `init` has the mode
+  too, but can be older than a change made in the chat. The modes asked for from
+  here come back as a `status` as well, and are left out (`requestedModes`), or a
+  late one would undo the next choice. `bypassPermissions` is turned off in the
+  settings, and `dontAsk` is undone, as it would refuse what the broker allows.
 
 An approval waits in the chat and at the remote client at once. The answer that
 comes from there reaches the session as an abort of the call's signal, which
 does not say how it was answered, so the card shows "Answered remotely". A
-remote prompt arrives as a `user` message of the stream; the prompts sent from
-the chat are told apart by their `uuid`.
+remote prompt arrives as a `user` message of the stream, but only with
+`--replay-user-messages`; without it the chat shows the answer alone, and
+nothing reports that. The prompts sent from the chat come back too, and are told
+apart by their `uuid`.
+
+A remote `/clear` empties the conversation inside the running session: Claude
+Code sends `conversation_reset`, still with the old session id, and then an
+`init` with the new one. `resetConversation` drops the transcript and the stored
+id, or a restart would resume the conversation that was cleared. A new chat in
+Freelens ends the session and starts another, which would disconnect the remote
+client, so while Remote Control is on it sends `/clear` instead
+(`clearConnected`), and falls back to another session when no reset comes. The
+session then keeps the system prompt and the MCP servers it started with.
+
+`autoRemoteControl` and `clusterRemoteControl` of the preferences turn it on at
+every start of a session, a resumed one and the one that replaces a lost one
+included. A session starts when the chat page opens, not when the cluster
+connects. A refusal at the start has no dialog to show it, so it stays in the
+state of Remote Control, and the badge below the input says "Remote failed".
 
 The extension presents no custom resource, so `customResources` of the
 renderer extension stays empty, and it defines no KubeObject model of its own:

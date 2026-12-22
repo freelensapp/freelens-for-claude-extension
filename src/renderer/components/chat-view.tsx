@@ -133,6 +133,18 @@ function reducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case "reset":
       return initialState;
+    case "conversation_reset":
+      // The session goes on, so what is not of the conversation stays.
+      return {
+        ...state,
+        items: [],
+        draft: "",
+        draftReasoning: "",
+        resumed: false,
+        usage: undefined,
+        context: undefined,
+        error: undefined,
+      };
     case "status":
       return { ...state, working: action.data.state === "working" };
     case "user_message":
@@ -334,23 +346,23 @@ function reducer(state: ChatState, action: ChatAction): ChatState {
 
 /** The name of each permission mode and its rule, shown as the tooltip of the selector and of its options. */
 const MODES: Record<PermissionMode, { label: string; description: string }> = {
-  autoReadOnly: {
-    label: "Auto read-only",
-    description:
-      "Claude reads without asking, including pod logs and kubectl or helm read commands. " +
-      "Everything else is refused, including tools of external MCP servers.",
-  },
   manual: {
     label: "Manual",
     description:
       "Claude asks before every change, every kubectl or helm command and every tool of an external MCP server. " +
       "It asks before reading pod logs too, unless that is turned off in the preferences.",
   },
-  acceptReads: {
-    label: "Accept reads",
+  acceptEdits: {
+    label: "Accept edits",
     description:
-      "Claude reads without asking, including pod logs and kubectl or helm read commands. " +
-      "It asks before everything else, including tools of external MCP servers.",
+      "Claude reads without asking, and creates, updates and patches resources. It asks before everything else: " +
+      "a deletion, a restart, a kubectl or helm command that changes something, a tool of an external MCP server.",
+  },
+  plan: {
+    label: "Plan",
+    description:
+      "Claude reads without asking and changes nothing. It presents a plan, and once you approve it, " +
+      "the chat goes back to the mode it was in before.",
   },
   auto: {
     label: "Auto",
@@ -954,14 +966,16 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
             >
               {effortTitle}
             </button>
-            {remote.state !== "off" ? (
+            {remote.state !== "off" || remote.error ? (
               <button
                 type="button"
                 className={styles.badge}
                 onClick={() => setRemoteOpen(true)}
-                title={remote.state === "connected" ? "Connected to claude.ai" : "Connecting to claude.ai"}
+                title={
+                  remote.error ?? (remote.state === "connected" ? "Connected to claude.ai" : "Connecting to claude.ai")
+                }
               >
-                {remote.state === "connected" ? "Remote" : "Remote..."}
+                {remote.error ? "Remote failed" : remote.state === "connected" ? "Remote" : "Remote..."}
               </button>
             ) : null}
           </div>

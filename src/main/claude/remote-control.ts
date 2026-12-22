@@ -8,18 +8,39 @@
 
 import { MUTATING_QUALIFIED_TOOL_NAMES, qualifyToolName } from "../tools/mcp-server";
 
-import type { Query, SDKUserMessage, Settings } from "@anthropic-ai/claude-agent-sdk";
+import type {
+  Query,
+  SDKUserMessage,
+  PermissionMode as SdkPermissionMode,
+  Settings,
+} from "@anthropic-ai/claude-agent-sdk";
+
+import type { PermissionMode } from "../../common/protocol";
+
+/** The mode of Claude Code for each mode of the chat, so that a remote client shows it. It has none like `yolo`. */
+export const CLAUDE_MODES: Record<PermissionMode, SdkPermissionMode> = {
+  manual: "default",
+  acceptEdits: "acceptEdits",
+  plan: "plan",
+  auto: "auto",
+  yolo: "auto",
+};
+
+/** The mode of the chat for one that Claude Code reports; `undefined` for a mode the chat does not have. */
+export function chatMode(claudeMode: string): PermissionMode | undefined {
+  return (["manual", "acceptEdits", "plan", "auto"] as const).find((mode) => CLAUDE_MODES[mode] === claudeMode);
+}
 
 const POD_LOGS_TOOL = qualifyToolName("freelens_pod_logs");
 
 /**
- * Settings that keep every gated call going through `canUseTool`. A remote
- * client can answer an approval with "always allow", which adds an allow rule to
- * the session, and can switch its permission mode; either would run the later
- * calls without the permission mode of the chat being asked. An `ask` rule wins
- * over an allow rule, and the modes that skip questions are turned off.
+ * Settings that keep every gated call going through `canUseTool`, and so the
+ * decision with the permission mode of the chat. A remote client can answer an
+ * approval with "always allow", which adds an allow rule to the session, and in
+ * its `auto` mode Claude Code lets a model approve calls. An `ask` rule wins over
+ * both; only `bypassPermissions` skips it, and is turned off.
  */
-export function approvalGuard(externalServers: string[]): Pick<Settings, "permissions" | "disableAutoMode"> {
+export function approvalGuard(externalServers: string[]): Pick<Settings, "permissions" | "useAutoModeDuringPlan"> {
   return {
     permissions: {
       ask: [
@@ -30,7 +51,7 @@ export function approvalGuard(externalServers: string[]): Pick<Settings, "permis
       ],
       disableBypassPermissionsMode: "disable",
     },
-    disableAutoMode: "disable",
+    useAutoModeDuringPlan: false,
   };
 }
 

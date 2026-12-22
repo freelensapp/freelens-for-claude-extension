@@ -5,6 +5,7 @@
 
 import { Renderer } from "@freelensapp/extensions";
 import { useState } from "react";
+import { EXIT_PLAN_MODE_TOOL } from "../../common/protocol";
 import { CodeViewer } from "./code-viewer";
 import styles from "./permission-dialog.module.scss";
 
@@ -84,6 +85,14 @@ function DiffBlock({ diff }: { diff: string }) {
 }
 
 function ActionDetails({ request }: { request: PermissionRequest }) {
+  if (request.toolName === EXIT_PLAN_MODE_TOOL) {
+    return (
+      <div className={styles.section}>
+        Approve the plan above to let Claude carry it out. The chat then leaves the Plan mode, and the mode it goes back
+        to decides what Claude still asks about.
+      </div>
+    );
+  }
   return (
     <div className={styles.section}>
       <div className={styles.sectionLabel}>Action details</div>

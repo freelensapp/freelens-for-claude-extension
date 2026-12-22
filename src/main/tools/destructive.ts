@@ -45,6 +45,14 @@ const CLI_CHANGE_RULES: Record<string, CliChangeRules> = {
   },
 };
 
+/** The tools that write one resource from a manifest or a patch, which the approval card can show in full. */
+const EDIT_TOOL_NAMES = new Set(["freelens_create_resource", "freelens_update_resource", "freelens_patch_resource"]);
+
+/** Whether `acceptEdits` mode runs a call without asking, as Claude Code does with an edit of a file. */
+export function isEditCall(toolName: string): boolean {
+  return EDIT_TOOL_NAMES.has(toolName);
+}
+
 /** Whether a call of a mutating tool of this extension needs an approval in `auto` mode too. */
 export function isDestructiveCall(toolName: string, input: Record<string, unknown>): boolean {
   if (toolName === "freelens_delete_resource") return true;

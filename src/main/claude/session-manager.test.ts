@@ -62,11 +62,20 @@ const sdk = vi.hoisted(() => {
     async interrupt(): Promise<void> {}
     async return(): Promise<void> {}
     setModel(): void {}
+    /** The modes asked for; each is reported in the stream, as Claude Code does. */
+    modes: string[] = [];
+    async setPermissionMode(mode: string): Promise<void> {
+      this.modes.push(mode);
+      this.emit({ type: "system", subtype: "status", permissionMode: mode });
+    }
     async mcpServerStatus(): Promise<unknown[]> {
       return [];
     }
     async supportedModels(): Promise<unknown[]> {
       return [{ value: "opus", displayName: "Opus", description: "", resolvedModel: "claude-opus" }];
+    }
+    enableRemoteControl(enabled: boolean): Promise<unknown> {
+      return sdk.enableRemoteControl(enabled);
     }
     async getContextUsage(): Promise<unknown> {
       return { model: "claude-opus", categories: [], totalTokens: 10, maxTokens: 100, percentage: 10 };
@@ -74,7 +83,9 @@ const sdk = vi.hoisted(() => {
   }
 
   const queries: FakeQuery[] = [];
-  return { queries, FakeQuery };
+  const enableRemoteControl = async (enabled: boolean): Promise<unknown> =>
+    enabled ? { session_url: "https://claude.ai/code/session_auto" } : undefined;
+  return { queries, FakeQuery, enableRemoteControl };
 });
 
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
@@ -123,6 +134,7 @@ let configDir: string;
 function makeManager(
   prefs: Partial<PreferencesState> = {},
   resolveClaudeCodePath: () => string | undefined = () => "/usr/bin/claude",
+  stored: Partial<ChatSessionState> = {},
 ) {
   const preferences: PreferencesState = {
     podLogsRequireApproval: false,
@@ -131,6 +143,8 @@ function makeManager(
     basePrompt: "",
     customAgentRules: "",
     clusterRules: {},
+    autoRemoteControl: false,
+    clusterRemoteControl: {},
     claudeCodePath: "",
     defaultModel: "",
     mcpEnabled: false,
@@ -150,6 +164,7 @@ function makeManager(
     writePermissionMode: () => {},
     writeModel: () => {},
     writeEffort: () => {},
+    ...stored,
   };
   return new SessionManager(resolveClaudeCodePath, baseDir, store, preferences);
 }
@@ -246,7 +261,6 @@ describe("remote control", () => {
     await manager.sendMessage("r", "from here");
     const q = sdk.queries[0] as any;
     q.enableRemoteControl = vi.fn(async (enabled: boolean) => (enabled ? { session_url: url } : undefined));
-    q.setPermissionMode = vi.fn(async () => {});
     q.emit({ type: "result", subtype: "success" });
     await flush();
     expect(await manager.setRemoteControl("r", true)).toEqual({});
@@ -257,11 +271,11 @@ describe("remote control", () => {
   const of = (events: SessionEvent[], type: SessionEvent["type"]) =>
     events.filter((event) => event.type === type).map((event) => event.data);
 
-  it("starts every session with the rules that keep the approvals here", async () => {
+  it("starts every session with the rules that keep the approvals here, and the remote prompts in the stream", async () => {
     await makeManager().sendMessage("r", "hello");
-    const { settings } = sdk.queries[0].options;
+    const { settings, extraArgs } = sdk.queries[0].options;
+    expect(extraArgs).toEqual({ "replay-user-messages": null });
     expect(settings.permissions.ask).toContain("mcp__freelens-kube__freelens_kubectl");
-    expect(settings.disableAutoMode).toBe("disable");
   });
 
   it("tells the chat its address, also one that opens later, until it is turned off", async () => {
@@ -274,6 +288,32 @@ describe("remote control", () => {
 
     await manager.setRemoteControl("r", false);
     expect(of(events, "remote_control").at(-1)).toEqual({ state: "off" });
+  });
+
+  it("clears the conversation inside the session for a new chat, so that the remote client stays connected", async () => {
+    const { manager, events, q } = await connected();
+    const cleared = manager.dispose("r");
+    await flush();
+    expect(q.turns.at(-1)).toBe("/clear");
+    q.emit({ type: "conversation_reset", new_conversation_id: "n", uuid: "u", session_id: "s" });
+    q.emit({ type: "result", subtype: "success" });
+    await cleared;
+    await flush();
+    expect(of(events, "conversation_reset")).toHaveLength(1);
+    expect(of(events, "status").at(-1)).toEqual({ state: "idle" });
+    expect(of(events, "remote_control").at(-1)).toEqual({ state: "connected", url });
+    await manager.sendMessage("r", "again");
+    expect(sdk.queries).toHaveLength(1);
+  });
+
+  it("starts another session for a new chat when the connected one ends instead of clearing", async () => {
+    const { manager, q } = await connected();
+    const cleared = manager.dispose("r");
+    await flush();
+    q.finish();
+    await cleared;
+    await manager.sendMessage("r", "again");
+    expect(sdk.queries).toHaveLength(2);
   });
 
   it("returns the reason of a refusal", async () => {
@@ -303,7 +343,39 @@ describe("remote control", () => {
     expect(of(events, "status")).toEqual([{ state: "working" }]);
   });
 
-  it("marks an approval that was answered remotely, and keeps the default mode of Claude Code", async () => {
+  it.each([
+    [false, undefined, false],
+    [true, undefined, true],
+    [true, "off", false],
+    [false, "on", true],
+  ] as const)("is turned on at the start by the preference (%s) and the cluster (%s): %s", async (all, own, on) => {
+    const enable = vi.spyOn(sdk, "enableRemoteControl");
+    const manager = makeManager({ autoRemoteControl: all, clusterRemoteControl: own ? { r: own } : {} });
+    const events: SessionEvent[] = [];
+    manager.subscribe("r", (event) => events.push(event));
+    await manager.getClusterModels("r");
+    await flush();
+    expect(enable).toHaveBeenCalledTimes(on ? 1 : 0);
+    expect(of(events, "remote_control").at(-1)).toEqual(
+      on ? { state: "connecting", url: "https://claude.ai/code/session_auto" } : undefined,
+    );
+    // Connecting is no turn.
+    expect(of(events, "status")).toEqual([{ state: "idle" }]);
+    enable.mockRestore();
+  });
+
+  it("shows why it could not be turned on at the start, also to a chat that opens later", async () => {
+    const enable = vi.spyOn(sdk, "enableRemoteControl").mockRejectedValue(new Error("Not logged in"));
+    const manager = makeManager({ autoRemoteControl: true });
+    await manager.getClusterModels("r");
+    await flush();
+    const later: SessionEvent[] = [];
+    manager.subscribe("r", (event) => later.push(event));
+    expect(of(later, "remote_control")).toEqual([{ state: "off", error: "Not logged in" }]);
+    enable.mockRestore();
+  });
+
+  it("marks an approval that was answered remotely", async () => {
     const { events, q } = await connected();
     const answered = new AbortController();
     const decision = q.options.canUseTool(
@@ -315,10 +387,84 @@ describe("remote control", () => {
     answered.abort();
     await decision;
     expect(of(events, "permission_resolved")).toEqual([expect.objectContaining({ remote: true })]);
+  });
 
+  const mode = (events: SessionEvent[]) =>
+    events.findLast((event) => event.type === "session_meta")?.data as { permissionMode: string } | undefined;
+
+  it("follows the mode that a remote client picks, but not one the chat does not have", async () => {
+    const { events, q } = await connected();
+    for (const picked of ["acceptEdits", "plan", "auto"]) {
+      q.emit({ type: "system", subtype: "status", permissionMode: picked });
+      await flush();
+      expect(mode(events)?.permissionMode).toBe(picked);
+    }
+    expect(q.modes).toEqual([]);
     q.emit({ type: "system", subtype: "status", permissionMode: "dontAsk" });
     await flush();
-    expect(q.setPermissionMode).toHaveBeenCalledExactlyOnceWith("default");
+    expect(mode(events)?.permissionMode).toBe("auto");
+    expect(q.modes).toEqual(["auto"]);
+  });
+
+  it("brings Claude Code into the mode of the chat, and does not take its late reports for a choice", async () => {
+    const { manager, events, q } = await connected();
+    manager.setPermissionMode("r", "auto");
+    manager.setPermissionMode("r", "manual");
+    // The `init` of a turn that started before the change.
+    q.emit({ type: "system", subtype: "init", session_id: "s", permissionMode: "plan" });
+    const seen = events.length;
+    await flush();
+    expect(q.modes).toEqual(["auto", "default"]);
+    expect(
+      events.slice(seen).some((event) => event.type === "session_meta" && event.data.permissionMode !== "manual"),
+    ).toBe(false);
+    // A later change is one of the remote client again.
+    q.emit({ type: "system", subtype: "status", permissionMode: "auto" });
+    await flush();
+    expect(mode(events)?.permissionMode).toBe("auto");
+  });
+
+  it("leaves the plan mode of Claude Code also where its auto mode is not available", async () => {
+    const { manager, events, q } = await connected();
+    manager.setPermissionMode("r", "plan");
+    await flush();
+    const take = q.setPermissionMode.bind(q);
+    q.setPermissionMode = async (picked: string) => {
+      if (picked === "auto") throw new Error("not available");
+      await take(picked);
+    };
+    manager.setPermissionMode("r", "auto");
+    await flush();
+    expect(q.modes).toEqual(["plan", "default"]);
+    expect(mode(events)?.permissionMode).toBe("auto");
+  });
+
+  it("asks for the approval of a plan, and takes the mode Claude Code goes back to", async () => {
+    const { manager, events, q } = await connected();
+    manager.setPermissionMode("r", "acceptEdits");
+    manager.setPermissionMode("r", "plan");
+    await flush();
+    const present = () => q.options.canUseTool("ExitPlanMode", {}, { signal: new AbortController().signal });
+    const say = (...content: unknown[]) => q.emit({ type: "assistant", message: { content } });
+    // A message before the reads is no plan, and the user cannot approve one that was not shown.
+    say({ type: "text", text: "Let me look." });
+    say({ type: "tool_use", id: "t1", name: "mcp__freelens-kube__freelens_resources", input: {} });
+    await flush();
+    expect(await present()).toMatchObject({ behavior: "deny", message: expect.stringContaining("not seen a plan") });
+    expect(of(events, "permission_request")).toEqual([]);
+
+    say({ type: "text", text: "1. Scale web." });
+    say({ type: "tool_use", id: "t2", name: "ToolSearch", input: {} });
+    say({ type: "tool_use", id: "t3", name: "ExitPlanMode", input: {} });
+    await flush();
+    const decision = present();
+    await flush();
+    const request = of(events, "permission_request").at(-1) as { requestId: string };
+    manager.resolvePermission(request.requestId, "allow");
+    expect(await decision).toEqual({ behavior: "allow", updatedInput: {} });
+    q.emit({ type: "system", subtype: "status", permissionMode: "acceptEdits" });
+    await flush();
+    expect(mode(events)?.permissionMode).toBe("acceptEdits");
   });
 });
 
@@ -666,6 +812,7 @@ describe("subagent wiring", () => {
     expect(Object.keys(options.agents)).toContain("cluster-analyzer");
     expect(options.disallowedTools).not.toContain("Task");
     expect(options.allowedTools).toContain("Agent");
+    expect(options.tools).toContain("Agent");
   });
 
   it("omits the agent and keeps Task disallowed when disabled", async () => {
@@ -675,6 +822,14 @@ describe("subagent wiring", () => {
     expect(options.agents).toBeUndefined();
     expect(options.disallowedTools).toContain("Task");
     expect(options.allowedTools).not.toContain("Agent");
+    // The built-in tools are the listed ones only, as Claude Code can run others by itself in its auto mode.
+    expect(options.tools).toEqual([
+      "ToolSearch",
+      "Skill",
+      "ExitPlanMode",
+      "ListMcpResourcesTool",
+      "ReadMcpResourceTool",
+    ]);
   });
 
   it("tags subagent tool calls and results with the parent Agent call id", async () => {
@@ -757,16 +912,29 @@ describe("slash commands", () => {
     expect(output?.type === "local_command_output" && output.data.content).toBe("compacted 3 messages");
   });
 
-  it("emits a local_command_output fallback on conversation_reset", async () => {
-    const manager = makeManager();
+  it("forgets the conversation that a remote client cleared", async () => {
+    const writeSessionId = vi.fn();
+    const manager = makeManager({}, undefined, { writeSessionId });
     const events: SessionEvent[] = [];
     manager.subscribe("s3", (event) => events.push(event));
     await manager.sendMessage("s3", "hello");
     const q = sdk.queries.at(-1);
-    q?.emit({ type: "conversation_reset", new_conversation_id: "n1", uuid: "u1", session_id: "sess-1" });
+    q?.emit({ type: "system", subtype: "init", session_id: "old" });
+    q?.emit({ type: "result", subtype: "success" });
     await flush();
-    const output = events.find((event) => event.type === "local_command_output");
-    expect(output?.type === "local_command_output" && output.data.content).toBe("Conversation cleared by /clear");
+    q?.emit({ type: "conversation_reset", new_conversation_id: "n", uuid: "u", session_id: "old" });
+    await flush();
+    expect(events.some((event) => event.type === "conversation_reset")).toBe(true);
+    // A restart must not resume the conversation, also before the new one has an id.
+    expect(writeSessionId).toHaveBeenLastCalledWith("s3", undefined);
+    expect(await manager.retry("s3")).toBe("nothing_to_retry");
+    const later: SessionEvent[] = [];
+    manager.subscribe("s3", (event) => later.push(event));
+    expect(later.some((event) => event.type === "user_message" || event.type === "context")).toBe(false);
+
+    q?.emit({ type: "system", subtype: "init", session_id: "new" });
+    await flush();
+    expect(writeSessionId).toHaveBeenLastCalledWith("s3", "new");
   });
 });
 
@@ -869,9 +1037,9 @@ describe("tool result outcome", () => {
     expect(session.outcome("failed")).toBe("error");
   });
 
-  it("is denied for a call that canUseTool refused, Auto read-only mode included", async () => {
+  it("is denied for a call that canUseTool refused, Plan mode included", async () => {
     const session = await startSession("o2");
-    session.manager.setPermissionMode("o2", "autoReadOnly");
+    session.manager.setPermissionMode("o2", "plan");
     session.call("read-only", DELETE_POD);
     await expect(session.canUseTool(DELETE_POD, "read-only")).resolves.toMatchObject({ behavior: "deny" });
     session.call("not-permitted", "Bash");
@@ -905,9 +1073,9 @@ describe("tool result outcome", () => {
     expect(modes.at(-1)).toBe("manual");
   });
 
-  it("runs a kubectl read, but not a kubectl change, in Auto read-only mode", async () => {
+  it("runs a kubectl read, but not a kubectl change, in Plan mode", async () => {
     const session = await startSession("o11");
-    session.manager.setPermissionMode("o11", "autoReadOnly");
+    session.manager.setPermissionMode("o11", "plan");
     const canUseTool = sdk.queries.at(-1)?.options.canUseTool;
     const run = (args: string[]) =>
       canUseTool("mcp__freelens-kube__freelens_kubectl", { args }, { signal: new AbortController().signal });

@@ -50,6 +50,27 @@ describe("ChatView", () => {
     expect(screen.getByText("Check rollout")).toBeTruthy();
   });
 
+  it("empties the chat that a remote client cleared, and stays connected", () => {
+    PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+    let onEvent: (event: SessionEvent) => void = () => {};
+    const client = {
+      ...fakeClient(),
+      streamEvents: vi.fn((_clusterId: string, handlers: { onEvent: (event: SessionEvent) => void }) => {
+        onEvent = handlers.onEvent;
+        return () => {};
+      }),
+    } as unknown as BridgeClient;
+    render(<ChatView clusterId="cluster-a" client={client} />);
+    act(() => {
+      onEvent({ type: "remote_control", data: { state: "connected" } });
+      onEvent({ type: "assistant_message", data: { text: "Three nodes" } });
+    });
+    expect(screen.getByText("Three nodes")).toBeTruthy();
+    act(() => onEvent({ type: "conversation_reset", data: {} }));
+    expect(screen.queryByText("Three nodes")).toBeNull();
+    expect(screen.getByRole("button", { name: "Remote" })).toBeTruthy();
+  });
+
   it("puts the prompt of a chip into the composer, where it can be changed before it is sent", async () => {
     const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
     preferences.promptShortcuts = JSON.stringify([{ title: "Own", prompt: "My prompt" }]);

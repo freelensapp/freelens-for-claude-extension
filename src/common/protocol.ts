@@ -236,20 +236,25 @@ export type SessionErrorKind = "not_found" | "auth" | "other";
 export type SessionState = "idle" | "working";
 
 /**
- * Per-cluster approval policy, from the safest mode to the least safe one, in
- * the order of the chat's selector. A gated read is a pod log read or a kubectl
- * or helm call recognized as a read; other reads run in every mode.
- * - `autoReadOnly`: gated reads run, everything else is denied; never asks.
+ * Per-cluster approval policy, in the order of the chat's selector, which is
+ * the one of the Claude app. A gated read is a pod log read or a kubectl or
+ * helm call recognized as a read; other reads run in every mode.
  * - `manual`: gated reads and mutations pause on an approval card (default).
- * - `acceptReads`: gated reads run, mutations pause on an approval card.
+ * - `acceptEdits`: gated reads run, and so do the dedicated tools that create,
+ *   update or patch a resource; other mutations pause on an approval card.
+ * - `plan`: gated reads run, everything else is denied, until the user approves
+ *   the plan that Claude presents.
  * - `auto`: everything runs, except that a destructive call pauses on an
  *   approval card (never persisted).
  * - `yolo`: everything runs (never persisted, and only while a preference
  *   allows it).
  */
-export const PERMISSION_MODES = ["autoReadOnly", "manual", "acceptReads", "auto", "yolo"] as const;
+export const PERMISSION_MODES = ["manual", "acceptEdits", "plan", "auto", "yolo"] as const;
 
 export type PermissionMode = (typeof PERMISSION_MODES)[number];
+
+/** The tool of Claude Code that asks the user to approve the plan and to leave the `plan` mode. */
+export const EXIT_PLAN_MODE_TOOL = "ExitPlanMode";
 
 /** Whether a value received or loaded from disk is a permission mode. */
 export function isPermissionMode(value: unknown): value is PermissionMode {
@@ -267,7 +272,7 @@ export type PermissionBehavior = "allow" | "deny";
  *   is one, as the command ran.
  * - `error`: the call failed in the tool, or Claude Code marked its result
  *   `is_error` for a reason of its own.
- * - `denied`: the call was not permitted: Deny on its approval card, Read only
+ * - `denied`: the call was not permitted: Deny on its approval card, Plan
  *   mode, or a tool the chat does not allow.
  * - `interrupted`: the call was still open when the user stopped the turn.
  */
@@ -343,8 +348,10 @@ export interface SessionEventMap {
    * Not persisted. Absent when Claude Code cannot report them.
    */
   limits: PlanLimits;
-  /** Remote Control of the chat, sent on each change and to a new subscriber. Not persisted: a new session starts with it off. */
+  /** Remote Control of the chat, sent on each change and to a new subscriber. Not persisted: a new session starts with what the preferences say. */
   remote_control: RemoteControlState;
+  /** Claude Code dropped the conversation, as for a `/clear` of a remote client: the chat starts empty again. */
+  conversation_reset: Record<string, never>;
   /** Native Claude Code conversation compaction; `idle` is the one the extension starts while the user is away. */
   compaction: { trigger: "manual" | "auto" | "idle"; preTokens: number };
   /** `canRetry` marks errors a Retry button can re-run (a user turn exists). */

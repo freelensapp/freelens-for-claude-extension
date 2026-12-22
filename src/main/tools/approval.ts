@@ -3,6 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
+import { EXIT_PLAN_MODE_TOOL } from "../../common/protocol";
 import { quoteCommand } from "./cli-exec";
 
 // Metadata the permission broker needs to render an approval dialog for a
@@ -107,6 +108,10 @@ export function describeApproval(toolName: string, input: unknown): ApprovalDesc
         proposedValue: input,
         target: targetOf(RESTARTABLE_API_VERSION, args.kind, args.namespace, args.name),
       };
+    }
+    case EXIT_PLAN_MODE_TOOL: {
+      // The plan is the message before the call, so the card has nothing to show.
+      return { actionTitle: "APPROVE PLAN", proposedValue: "" };
     }
     case "freelens_pod_logs": {
       // A read has no target to back up; the input itself is the whole proposal.

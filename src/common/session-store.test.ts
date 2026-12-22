@@ -9,24 +9,24 @@ import { ChatSessionStore } from "./session-store";
 describe("ChatSessionStore", () => {
   it("persists a session id and permission mode and round-trips through the model", () => {
     const store = new ChatSessionStore();
-    store.writePermissionMode("c1", "autoReadOnly");
+    store.writePermissionMode("c1", "plan");
     store.writeSessionId("c1", "sess-123");
 
     const entry = store.read("c1");
     expect(entry?.sessionId).toBe("sess-123");
-    expect(entry?.permissionMode).toBe("autoReadOnly");
+    expect(entry?.permissionMode).toBe("plan");
     expect(entry?.updatedAt).toBeTypeOf("string");
 
     // toJSON -> fromStore restores the same state on the next launch.
     const restored = new ChatSessionStore();
     restored.fromStore(store.toJSON());
     expect(restored.read("c1")?.sessionId).toBe("sess-123");
-    expect(restored.read("c1")?.permissionMode).toBe("autoReadOnly");
+    expect(restored.read("c1")?.permissionMode).toBe("plan");
   });
 
   it("gives a model that IPC can send", () => {
     const store = new ChatSessionStore();
-    store.writePermissionMode("c1", "autoReadOnly");
+    store.writePermissionMode("c1", "plan");
     store.writeSessionId("c1", "sess-123");
 
     // The host sends the model to every frame through IPC, which takes only
@@ -42,7 +42,7 @@ describe("ChatSessionStore", () => {
     expect(store.read("c1")?.permissionMode).toBe("manual");
   });
 
-  it.each(["readOnly", "approve", "acceptAll", "auto", "yolo", undefined])(
+  it.each(["readOnly", "approve", "acceptAll", "acceptReads", "auto", "yolo", undefined])(
     "loads the unknown or unsafe mode %s as manual",
     (mode) => {
       const store = new ChatSessionStore();
@@ -52,15 +52,22 @@ describe("ChatSessionStore", () => {
     },
   );
 
+  it("loads the mode that Plan replaced as plan, not as one that asks", () => {
+    const store = new ChatSessionStore();
+    const entry = { permissionMode: "autoReadOnly", updatedAt: "2026-01-01T00:00:00.000Z" };
+    store.fromStore({ sessions: { c1: entry } } as unknown as Parameters<ChatSessionStore["fromStore"]>[0]);
+    expect(store.read("c1")?.permissionMode).toBe("plan");
+  });
+
   it("clearing the session id keeps the persisted permission mode", () => {
     const store = new ChatSessionStore();
-    store.writePermissionMode("c1", "autoReadOnly");
+    store.writePermissionMode("c1", "plan");
     store.writeSessionId("c1", "sess-123");
 
     store.writeSessionId("c1", undefined);
     const entry = store.read("c1");
     expect(entry?.sessionId).toBeUndefined();
-    expect(entry?.permissionMode).toBe("autoReadOnly");
+    expect(entry?.permissionMode).toBe("plan");
   });
 
   it("clearing an unknown cluster does not create an entry", () => {

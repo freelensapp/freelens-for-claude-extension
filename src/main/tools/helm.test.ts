@@ -221,9 +221,9 @@ describe("broker gating for freelens_helm", () => {
 
   const input = { args: ["uninstall", "web"] };
 
-  it("denies in autoReadOnly mode without a request", async () => {
+  it("denies in plan mode without a request", async () => {
     const { broker, events } = makeBroker();
-    broker.setMode("autoReadOnly");
+    broker.setMode("plan");
     const decision = await broker.decideMutating("freelens_helm", input);
     expect(decision.behavior).toBe("deny");
     expect(events.some((e) => e.type === "permission_request")).toBe(false);
