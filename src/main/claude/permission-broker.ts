@@ -4,9 +4,15 @@
  */
 
 import { createTwoFilesPatch } from "diff";
-import { type PermissionBehavior, type PermissionMode, type SessionEvent, sessionEvent } from "../../common/protocol";
+import {
+  EXIT_PLAN_MODE_TOOL,
+  type PermissionBehavior,
+  type PermissionMode,
+  type SessionEvent,
+  sessionEvent,
+} from "../../common/protocol";
 import { type ApprovalTarget, describeApproval } from "../tools/approval";
-import { isDestructiveCall } from "../tools/destructive";
+import { isDestructiveCall, isEditCall } from "../tools/destructive";
 import { toYaml } from "../tools/kube-format";
 
 /** Result of a `resolve` attempt, mapped to an HTTP status by the bridge. */
@@ -22,10 +28,14 @@ export interface PermissionDecision {
 /** The exact denial string the original extension returns to the model. */
 const DENIAL_MESSAGE = "The user denied the action.";
 
-/** Denial message when the chat is in auto read-only mode. */
-const READ_ONLY_MESSAGE =
-  "This chat is in Auto read-only mode, which runs only calls recognized as reads. Use the dedicated read tools, " +
-  "or a plain kubectl or helm read command, or ask the user to switch modes.";
+/** Denial message when the chat is in plan mode. */
+const PLAN_MODE_MESSAGE =
+  "This chat is in Plan mode, which runs only calls recognized as reads. Use the dedicated read tools, " +
+  "or a plain kubectl or helm read command, and present a plan for the changes.";
+
+/** What the model gets when the user does not approve its plan. */
+const PLAN_DENIAL_MESSAGE =
+  "The user did not approve the plan. The chat stays in Plan mode; wait for what the user says next.";
 
 /** A mutating tool call parked while it awaits user approval. */
 interface PendingPermission {
@@ -48,6 +58,8 @@ export class PermissionBroker {
     private readonly newId: () => string,
     private readonly getResumed: () => boolean = () => false,
     private readonly getModelMeta: () => { model?: string; resolvedModel?: string } = () => ({}),
+    /** Whether a remote client can answer too; its answer comes first as an abort of the call's signal. */
+    private readonly isRemote: () => boolean = () => false,
   ) {}
 
   getMode(): PermissionMode {
@@ -62,9 +74,10 @@ export class PermissionBroker {
   }
 
   /**
-   * Decide whether a mutating tool call may proceed. In the `manual` and
-   * `acceptReads` modes this blocks until the user resolves the request (or a
-   * lifecycle event denies it), and in `auto` it does so for a destructive call.
+   * Decide whether a mutating tool call may proceed. In the `manual` mode this
+   * blocks until the user resolves the request (or a lifecycle event denies
+   * it), in `acceptEdits` it does so for all but an edit, and in `auto` for a
+   * destructive call.
    */
   async decideMutating(
     shortName: string,
@@ -87,6 +100,11 @@ export class PermissionBroker {
     return this.decide(shortName, input, signal, true);
   }
 
+  /** Ask the user to approve the plan that Claude presented, whatever the mode. */
+  async decidePlan(signal?: AbortSignal): Promise<PermissionDecision> {
+    return this.request(EXIT_PLAN_MODE_TOOL, {}, signal, () => false, PLAN_DENIAL_MESSAGE);
+  }
+
   private async decide(
     shortName: string,
     input: Record<string, unknown>,
@@ -94,10 +112,33 @@ export class PermissionBroker {
     isRead: boolean,
   ): Promise<PermissionDecision> {
     if (isRead && this.mode !== "manual") return { behavior: "allow" };
-    if (this.mode === "autoReadOnly") {
-      return { behavior: "deny", message: READ_ONLY_MESSAGE };
+    if (this.mode === "plan") {
+      return { behavior: "deny", message: PLAN_MODE_MESSAGE };
     }
 
+    return this.request(shortName, input, signal, () => this.runsUnasked(shortName, input), DENIAL_MESSAGE);
+  }
+
+  /** Whether the mode runs a mutation without asking. */
+  private runsUnasked(shortName: string, input: Record<string, unknown>): boolean {
+    switch (this.mode) {
+      case "acceptEdits":
+        return isEditCall(shortName);
+      case "auto":
+        return !isDestructiveCall(shortName, input);
+      default:
+        return this.mode === "yolo";
+    }
+  }
+
+  /** Show the approval card of a call, and wait for the answer unless the call runs unasked. */
+  private async request(
+    shortName: string,
+    input: Record<string, unknown>,
+    signal: AbortSignal | undefined,
+    runsUnasked: () => boolean,
+    denialMessage: string,
+  ): Promise<PermissionDecision> {
     const descriptor = describeApproval(shortName, input);
     const requestId = this.newId();
     const proposedYaml = this.safeYaml(descriptor.proposedValue);
@@ -125,7 +166,7 @@ export class PermissionBroker {
       }),
     );
 
-    if (this.mode === "yolo" || (this.mode === "auto" && !isDestructiveCall(shortName, input))) {
+    if (runsUnasked()) {
       // Record what auto-approval did: request immediately followed by an allow.
       this.resolvedIds.add(requestId);
       this.emit(sessionEvent("permission_resolved", { requestId, behavior: "allow", automatic: true }));
@@ -135,15 +176,13 @@ export class PermissionBroker {
     const behavior = await new Promise<PermissionBehavior>((resolve) => {
       this.pending.set(requestId, { resolve });
       if (signal) {
-        if (signal.aborted) {
-          this.settle(requestId, "deny", "aborted");
-        } else {
-          signal.addEventListener("abort", () => this.settle(requestId, "deny", "aborted"), { once: true });
-        }
+        const aborted = () => this.settle(requestId, "deny", "aborted", this.isRemote() ? { remote: true } : undefined);
+        if (signal.aborted) aborted();
+        else signal.addEventListener("abort", aborted, { once: true });
       }
     });
 
-    return behavior === "allow" ? { behavior: "allow" } : { behavior: "deny", message: DENIAL_MESSAGE };
+    return behavior === "allow" ? { behavior: "allow" } : { behavior: "deny", message: denialMessage };
   }
 
   /** Resolve a pending approval identified by its request id. */
@@ -167,7 +206,7 @@ export class PermissionBroker {
    */
   stopAllPending(): void {
     for (const requestId of [...this.pending.keys()]) {
-      this.settle(requestId, "deny", undefined, true);
+      this.settle(requestId, "deny", undefined, { stopped: true });
     }
   }
 
@@ -175,13 +214,13 @@ export class PermissionBroker {
     requestId: string,
     behavior: PermissionBehavior,
     reason?: string,
-    stopped = false,
+    undecided: { stopped?: true; remote?: true } = {},
   ): "settled" | "already" | "unknown" {
     const pending = this.pending.get(requestId);
     if (pending) {
       this.pending.delete(requestId);
       this.resolvedIds.add(requestId);
-      this.emit(sessionEvent("permission_resolved", { requestId, behavior, reason, ...(stopped ? { stopped } : {}) }));
+      this.emit(sessionEvent("permission_resolved", { requestId, behavior, reason, ...undecided }));
       pending.resolve(behavior);
       return "settled";
     }

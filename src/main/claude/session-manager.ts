@@ -11,15 +11,19 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import { Common } from "@freelensapp/extensions";
 import { reaction } from "mobx";
 import { buildPromptAppend } from "../../common/base-prompt";
+import { startsRemoteControl } from "../../common/preferences-store";
 import {
   type ClusterContextResponse,
   type ClusterModelsResponse,
   type ClusterUsageResponse,
   type EffortLevel,
+  EXIT_PLAN_MODE_TOOL,
   type ModelChoice,
   type PermissionBehavior,
   type PermissionMode,
   type PlanLimits,
+  type RemoteControlResponse,
+  type RemoteControlState,
   type SessionErrorKind,
   type SessionEvent,
   sessionEvent,
@@ -42,6 +46,7 @@ import { IdleCompactionTimer, isWorthCompacting } from "./idle-compaction";
 import { parseUserMcpConfig } from "./mcp-config";
 import { PermissionBroker, type ResolveResult } from "./permission-broker";
 import { isPersistedToolProgress, PreparationProgress } from "./preparation-progress";
+import { approvalGuard, CLAUDE_MODES, chatMode, promptText, switchRemoteControl } from "./remote-control";
 import { buildAgents } from "./subagents";
 import { buildPlanLimits, buildUsageResponse } from "./usage";
 import { readUserSettings } from "./user-settings";
@@ -53,6 +58,7 @@ import type {
   SDKControlGetUsageResponse,
   SDKMessage,
   SDKUserMessage,
+  PermissionMode as SdkPermissionMode,
   Settings,
 } from "@anthropic-ai/claude-agent-sdk";
 
@@ -62,6 +68,27 @@ import type { ApprovalTarget } from "../tools/approval";
 
 /** The read tool that may be gated behind an approval preference. */
 const POD_LOGS_TOOL = "freelens_pod_logs";
+
+/**
+ * The built-in tools of Claude Code that a chat has. In its `auto` mode Claude
+ * Code can run any other without `canUseTool`, which is what refuses them, so
+ * they are not offered at all.
+ */
+const BUILTIN_TOOLS = ["ToolSearch", "Skill", EXIT_PLAN_MODE_TOOL, "ListMcpResourcesTool", "ReadMcpResourceTool"];
+
+/** The built-in tools that delegate to a subagent, offered while the preference is on. */
+const SUBAGENT_TOOLS = ["Agent", "TaskStop"];
+
+/** What Claude does in the plan mode, in place of the steps for a change of code, which end in a file with the plan. */
+const PLAN_MODE_INSTRUCTIONS =
+  "Investigate the cluster with calls that only read. Then write the whole plan in Markdown as a message, as no plan " +
+  "file can be written here, and in the same turn call ExitPlanMode to ask for the approval. The user sees the " +
+  "message, not your reasoning, so write it for a short plan too. When the user only asks a question, answer it " +
+  "without a plan.";
+
+/** What Claude gets when it asks to approve a plan that it did not write. */
+const NO_PLAN_MESSAGE =
+  "The user has not seen a plan. Write the whole plan in Markdown as a message, then call ExitPlanMode again.";
 
 /** Claude Code built-in tools that must never run against a cluster chat. */
 const DISALLOWED_BUILTIN_TOOLS = [
@@ -106,6 +133,9 @@ const PERSISTED_EVENTS = new Set<SessionEvent["type"]>([
 
 /** Read-only tools that the SDK may run without hitting `canUseTool`; pod logs are gated separately. */
 const AUTO_ALLOWED_TOOL_NAMES = ALLOWED_TOOL_NAMES.filter((name) => unqualifyToolName(name) !== POD_LOGS_TOOL);
+
+/** How long a new chat waits for Claude Code to clear the conversation before it starts another session instead. */
+export const CLEAR_TIMEOUT_MS = 10_000;
 
 /** Delay after the last persisted event before the transcript is flushed to disk. */
 const TRANSCRIPT_DEBOUNCE_MS = 500;
@@ -259,6 +289,17 @@ class ClusterSession {
    * of falling back to no occupancy data until the next turn.
    */
   private lastContextEvent?: SessionEvent;
+  private remoteControl: RemoteControlState = { state: "off" };
+  /** The `uuid` of the turns sent from here, to tell them from those of a remote client. */
+  private readonly ownTurns = new Set<string>();
+  /** Whether Claude wrote a message after its last call, which is then the plan that it asks to approve. */
+  private planShown = false;
+  /** The mode of Claude Code, as it was last asked for or reported. */
+  private claudeMode: SdkPermissionMode = "default";
+  /** The modes asked for from here that Claude Code has not reported yet. */
+  private readonly requestedModes: SdkPermissionMode[] = [];
+  /** Called once Claude Code dropped the conversation (`true`), or the session ended before that. */
+  private clearDone?: (cleared: boolean) => void;
   private readonly idleTimer = new IdleCompactionTimer(() => void this.compactIdle());
   /** The idle compaction in progress, until its `result` arrives; `done` once Claude Code reported the summary. */
   private idleCompaction?: { done: boolean };
@@ -283,6 +324,7 @@ class ClusterSession {
       () => randomUUID(),
       () => this.resumed,
       () => ({ model: this.selectedModel, resolvedModel: this.resolvedModel }),
+      () => this.remoteControl.state !== "off",
     );
     // Restore the persisted permission mode (mutating setMode directly, without
     // re-persisting) and the transcript so a reconnecting page replays history.
@@ -327,6 +369,9 @@ class ClusterSession {
     // or set in-memory since) so a reconnecting page shows it immediately,
     // without waiting for a turn.
     if (this.lastContextEvent) listener(this.lastContextEvent);
+    if (this.remoteControl.state !== "off" || this.remoteControl.error) {
+      listener(sessionEvent("remote_control", this.remoteControl));
+    }
     const limits = this.limits.latest();
     if (limits) listener(limits);
     // The calls whose kubectl is still being prepared show how far it got.
@@ -357,6 +402,42 @@ class ClusterSession {
     this.broker.setMode(mode);
     // `auto` and `yolo` are intentionally not persisted (the store ignores it).
     this.store.writePermissionMode(this.clusterId, mode);
+    this.syncClaudeMode();
+  }
+
+  /** Bring Claude Code into the mode of the chat, which a remote client shows and `plan` needs. */
+  private syncClaudeMode(): void {
+    const handle = this.queryHandle;
+    const mode = CLAUDE_MODES[this.broker.getMode()];
+    if (!handle || mode === this.claudeMode) return;
+    this.claudeMode = mode;
+    this.requestedModes.push(mode);
+    handle.setPermissionMode(mode).catch((error: unknown) => {
+      Common.logger.warn(`[for-claude] Claude Code did not take the ${mode} mode: ${error}`);
+      const index = this.requestedModes.indexOf(mode);
+      if (index >= 0) this.requestedModes.splice(index, 1);
+      if (this.queryHandle !== handle || this.claudeMode !== mode || mode === "default") return;
+      // `auto` is not available everywhere. The broker decides all the same, but not in `plan`, which stops Claude.
+      this.claudeMode = "default";
+      this.requestedModes.push("default");
+      handle.setPermissionMode("default").catch(() => {});
+    });
+  }
+
+  /** Follow a change of the mode in Claude Code: by a remote client, or by the approval of a plan. */
+  private claudeModeChanged(claudeMode: SdkPermissionMode): void {
+    // The answer to a request from here; the chat may be in yet another mode by now.
+    const requested = this.requestedModes.indexOf(claudeMode);
+    if (requested >= 0) {
+      this.requestedModes.splice(0, requested + 1);
+      return;
+    }
+    this.claudeMode = claudeMode;
+    if (CLAUDE_MODES[this.broker.getMode()] === claudeMode) return;
+    const mode = chatMode(claudeMode);
+    if (mode) this.setPermissionMode(mode);
+    // `dontAsk` would refuse calls that the broker allows.
+    else this.syncClaudeMode();
   }
 
   /**
@@ -494,7 +575,10 @@ class ClusterSession {
   }
 
   private pushInput(text: string): void {
+    const uuid = randomUUID();
+    this.ownTurns.add(uuid);
     this.input.push({
+      uuid,
       type: "user",
       message: { role: "user", content: text },
       parent_tool_use_id: null,
@@ -578,6 +662,7 @@ class ClusterSession {
     }
 
     void this.consume();
+    void this.connectRemotely();
     void this.refreshLimits();
     return true;
   }
@@ -597,38 +682,51 @@ class ClusterSession {
     const userSettings = readUserSettings();
     this.userSettingsModel = userSettings.model;
     const { autoCompactWindow, basePromptEnabled, basePrompt, customAgentRules } = this.preferences;
-    const settings: Settings = { ...userSettings.settings, ...(autoCompactWindow > 0 ? { autoCompactWindow } : {}) };
+    const mcpServers = this.buildMcpServers(client);
+    const settings: Settings = {
+      ...userSettings.settings,
+      ...approvalGuard(Object.keys(mcpServers).filter((name) => name !== MCP_SERVER_NAME)),
+      ...(autoCompactWindow > 0 ? { autoCompactWindow } : {}),
+    };
     // The chat's model selector and the default model preference win over the
     // settings file, which a third-party provider can need for its model ids.
     const model = this.selectedModel ?? userSettings.model;
+    // `auto` is not available everywhere, so it is asked for once the session runs.
+    const startMode = CLAUDE_MODES[this.broker.getMode()];
+    this.claudeMode = startMode === "auto" ? "default" : startMode;
+    this.requestedModes.length = 0;
     this.queryHandle = query({
       prompt: this.input,
       options: {
         abortController: this.abort,
         pathToClaudeCodeExecutable: this.claudeCodePath,
         cwd: this.dir,
-        mcpServers: this.buildMcpServers(client),
+        mcpServers,
         // Only the `mcpServers` option counts; ignore any MCP config from
         // settings files, plugins, or agent frontmatter.
         strictMcpConfig: true,
         // Pod logs are omitted so `canUseTool` fires for them and the approval
         // preference can be enforced live.
         allowedTools,
+        tools: subagentsEnabled ? [...BUILTIN_TOOLS, ...SUBAGENT_TOOLS] : BUILTIN_TOOLS,
         disallowedTools,
         // Without it Claude Code picks the starting mode itself and can start in
         // auto mode, whose classifier approves calls that never reach `canUseTool`.
-        permissionMode: "default",
+        permissionMode: this.claudeMode,
+        planModeInstructions: PLAN_MODE_INSTRUCTIONS,
         ...(subagentsEnabled ? { agents: buildAgents() } : {}),
         // No settings file is loaded: the user's permissions, hooks and plugins
         // stay out of the chat. Only the keys that select the API provider and
         // authenticate to it are taken from the user's settings file. The
         // auto-compact window is read at the start only, so it is not changed later.
         settingSources: [],
-        ...(Object.keys(settings).length > 0 ? { settings } : {}),
+        settings,
         // `env` can hold tokens, and the SDK's default puts the settings on the
         // command line, where every user of the machine can read them.
         settingsDelivery: "initialize",
         includePartialMessages: true,
+        // Without it the prompts of a remote client are not in the stream, only their answers.
+        extraArgs: { "replay-user-messages": null },
         canUseTool: (toolName, input, extra) => this.canUseTool(toolName, input, extra),
         ...(resume ? { resume } : {}),
         ...(model ? { model } : {}),
@@ -645,6 +743,7 @@ class ClusterSession {
         },
       },
     });
+    this.syncClaudeMode();
   }
 
   /**
@@ -702,6 +801,14 @@ class ClusterSession {
     input: Record<string, unknown>,
     extra: { signal?: AbortSignal },
   ): Promise<{ behavior: "allow"; updatedInput: Record<string, unknown> } | { behavior: "deny"; message: string }> {
+    if (toolName === EXIT_PLAN_MODE_TOOL) {
+      // Claude can skip the message, and the card has no plan of its own to show.
+      if (!this.planShown) return { behavior: "deny", message: NO_PLAN_MESSAGE };
+      const decision = await this.broker.decidePlan(extra.signal);
+      return decision.behavior === "allow"
+        ? { behavior: "allow", updatedInput: input }
+        : { behavior: "deny", message: decision.message ?? "The user denied the action." };
+    }
     if (!isKnownToolName(toolName)) {
       // External MCP tools (from a user-configured server) cannot be classified,
       // so they are treated as mutating, whatever they declare.
@@ -771,7 +878,9 @@ class ClusterSession {
         this.sessionId = undefined;
         this.store.writeSessionId(this.clusterId, undefined);
         this.emit(this.sessionMetaEvent());
+        this.setRemoteState({ state: "off" });
         this.startQuery(undefined);
+        void this.connectRemotely();
         await this.consume();
         return;
       } else {
@@ -785,6 +894,8 @@ class ClusterSession {
       }
     } finally {
       this.idleTimer.cacheLost();
+      this.clearDone?.(false);
+      this.setRemoteState({ state: "off" });
       this.idleCompaction = undefined;
       this.turnStopped = false;
       this.broker.denyAllPending("the session ended");
@@ -802,6 +913,50 @@ class ClusterSession {
         outputTokens: usage.output_tokens ?? 0,
       }),
     );
+  }
+
+  /**
+   * Forget the conversation that Claude Code dropped, on the disk too, and
+   * empty the chat. The session goes on, with its mode, model and Remote
+   * Control. Its next `init` message brings the new session id.
+   */
+  private resetConversation(): void {
+    this.transcript.length = 0;
+    this.lastContextEvent = undefined;
+    this.lastUserText = undefined;
+    this.thinkingText = "";
+    this.resumed = false;
+    this.idleTimer.cacheLost();
+    this.idleCompactedTo = undefined;
+    this.sessionId = undefined;
+    this.store.writeSessionId(this.clusterId, undefined);
+    this.scheduleTranscriptWrite();
+    this.emit(sessionEvent("conversation_reset", {}));
+    this.clearDone?.(true);
+  }
+
+  /**
+   * Start a new chat inside the running session while Remote Control is on, as
+   * another session would disconnect the remote client. Resolves with `false`
+   * when the session has to be replaced after all.
+   */
+  async clearConnected(): Promise<boolean> {
+    if (this.remoteControl.state === "off" || !this.queryHandle) return false;
+    if (this.working) await this.interrupt();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cleared = new Promise<boolean>((resolve) => {
+      this.clearDone = resolve;
+      timer = setTimeout(() => resolve(false), CLEAR_TIMEOUT_MS);
+    });
+    this.idleTimer.cancel();
+    this.setWorking(true);
+    this.pushInput("/clear");
+    try {
+      return await cleared;
+    } finally {
+      clearTimeout(timer);
+      this.clearDone = undefined;
+    }
   }
 
   /** Persist the Claude Code session id reported by the SDK for later resume. */
@@ -823,8 +978,16 @@ class ClusterSession {
           content?: string;
           compact_metadata?: { trigger?: "manual" | "auto"; pre_tokens?: number };
           tool_use_id?: string;
+          permissionMode?: SdkPermissionMode;
+          state?: string;
+          detail?: string;
         };
-        if (system.subtype === "init") {
+        // Only a `status` tells a change; an `init` can still have the mode before it.
+        if (system.subtype === "status" && system.permissionMode) this.claudeModeChanged(system.permissionMode);
+        if (system.subtype === "bridge_state") {
+          this.remoteControlChanged(system.state, system.detail);
+        } else if (system.subtype === "init") {
+          this.remoteTurnStarted();
           if (system.session_id) this.captureSessionId(system.session_id);
           let metaChanged = false;
           if (system.model && system.model !== this.resolvedModel) {
@@ -873,9 +1036,10 @@ class ClusterSession {
         break;
       }
       case "conversation_reset": {
-        // Fallback for `/clear` typed in a way the renderer did not intercept; the
-        // renderer's own New chat action resets the transcript and session id.
-        this.emit(sessionEvent("local_command_output", { content: "Conversation cleared by /clear" }));
+        // A `/clear` of a remote client, or an alias of it; the chat's own New chat starts a new session instead.
+        // The prompt can still follow, and is no message of the new conversation.
+        if (message.user_message_uuid) this.ownTurns.add(message.user_message_uuid);
+        this.resetConversation();
         break;
       }
       case "stream_event": {
@@ -919,10 +1083,15 @@ class ClusterSession {
             // message and replays after a remount.
             const reasoning = this.thinkingText || undefined;
             this.thinkingText = "";
+            this.planShown = true;
             this.emit(sessionEvent("assistant_message", { text: block.text, ...(reasoning ? { reasoning } : {}) }));
           } else if (block.type === "tool_use") {
             if (block.id && block.name) this.toolNames.set(block.id, block.name);
             if (block.id) this.openCalls.add(block.id);
+            // ToolSearch loads ExitPlanMode, so it comes between the plan and the call.
+            if (!parentCallId && block.name !== EXIT_PLAN_MODE_TOOL && block.name !== "ToolSearch") {
+              this.planShown = false;
+            }
             this.emit(
               sessionEvent("tool_call", {
                 toolName: unqualifyToolName(block.name ?? "tool"),
@@ -936,6 +1105,7 @@ class ClusterSession {
         break;
       }
       case "user": {
+        this.showRemotePrompt(message);
         const parentCallId = message.parent_tool_use_id ?? undefined;
         const blocks = (message.message?.content ?? []) as ContentBlock[];
         if (!Array.isArray(blocks)) break;
@@ -958,6 +1128,7 @@ class ClusterSession {
       case "result": {
         const stopped = this.turnStopped;
         this.turnStopped = false;
+        this.planShown = false;
         const idleCompaction = this.idleCompaction;
         this.idleCompaction = undefined;
         if (idleCompaction && !stopped) {
@@ -1023,6 +1194,77 @@ class ClusterSession {
       // Interrupt is best-effort; ignore if the query is not streaming.
     }
     this.setWorking(false);
+  }
+
+  /**
+   * Connect the chat to claude.ai, or disconnect it. Starts the session when
+   * needed, without a turn. Resolves with an `error` when Claude Code refuses,
+   * as without a claude.ai login or by a policy of the organization.
+   */
+  async setRemoteControl(enabled: boolean): Promise<RemoteControlResponse> {
+    await this.ensureStarted();
+    const handle = this.queryHandle;
+    if (!handle) return { error: "Claude Code is not available." };
+    if (enabled) this.setRemoteState({ state: "connecting" });
+    try {
+      const url = await switchRemoteControl(handle, enabled, `Freelens: ${this.client?.clusterName ?? this.clusterId}`);
+      // A stored session that was gone has been replaced meanwhile.
+      if (this.queryHandle !== handle) return {};
+      // Claude Code can report the connection before it answers with the address.
+      const { state } = this.remoteControl;
+      this.setRemoteState(enabled ? { state: state === "connected" ? state : "connecting", url } : { state: "off" });
+      return {};
+    } catch (error) {
+      if (this.queryHandle !== handle) return {};
+      const message = error instanceof Error ? error.message : String(error);
+      if (enabled) this.setRemoteState({ state: "off" });
+      return { error: message };
+    }
+  }
+
+  /** Turn Remote Control on at the start of a session, when the preferences say so; the chat shows a refusal. */
+  private async connectRemotely(): Promise<void> {
+    if (!startsRemoteControl(this.preferences, this.clusterId)) return;
+    const { error } = await this.setRemoteControl(true);
+    if (!error || this.abort.signal.aborted) return;
+    Common.logger.warn(`[for-claude] remote control was not turned on: ${error}`);
+    this.setRemoteState({ state: "off", error });
+  }
+
+  private setRemoteState(state: RemoteControlState): void {
+    if (state.state === "off" && !state.error && this.remoteControl.state === "off") return;
+    this.remoteControl = state;
+    this.emit(sessionEvent("remote_control", state));
+  }
+
+  /** Follow the connection as Claude Code reports it. */
+  private remoteControlChanged(state: string | undefined, detail: string | undefined): void {
+    Common.logger.info(`[for-claude] remote control: ${state}`);
+    if (this.remoteControl.state === "off") return;
+    const { url } = this.remoteControl;
+    if (state === "failed" || state === "disconnected") {
+      this.setRemoteState({ state: "off", error: detail || `Remote Control ended (${state}).` });
+    } else {
+      this.setRemoteState({ state: state === "connected" ? "connected" : "connecting", url });
+    }
+  }
+
+  /** A turn that nobody started here was sent by a remote client. */
+  private remoteTurnStarted(): void {
+    if (this.remoteControl.state === "off" || this.working) return;
+    this.idleTimer.cancel();
+    this.thinkingText = "";
+    this.setWorking(true);
+  }
+
+  /** Show a prompt that a remote client sent; the chat has the prompts sent from here already. */
+  private showRemotePrompt(message: SDKUserMessage): void {
+    if (this.remoteControl.state === "off" || (message.uuid && this.ownTurns.has(message.uuid))) return;
+    const text = promptText(message);
+    if (!text) return;
+    this.lastUserText = text;
+    this.emit(sessionEvent("user_message", { text, timestamp: new Date().toISOString() }));
+    this.remoteTurnStarted();
   }
 
   /**
@@ -1280,6 +1522,11 @@ export class SessionManager {
     return this.getOrCreate(clusterId).retry();
   }
 
+  /** Connect the chat of a cluster to claude.ai, or disconnect it. */
+  async setRemoteControl(clusterId: string, enabled: boolean): Promise<RemoteControlResponse> {
+    return this.getOrCreate(clusterId).setRemoteControl(enabled);
+  }
+
   /** The `/usage` data for a cluster; initializes the session if needed. */
   async getClusterUsage(clusterId: string): Promise<ClusterUsageResponse> {
     return this.getOrCreate(clusterId).getUsage();
@@ -1309,10 +1556,12 @@ export class SessionManager {
   /**
    * Start a fresh chat for a cluster: clear the stored session id, drop the live
    * session, and delete its transcript. The persisted permission mode is kept.
+   * A session connected to claude.ai stays, and only its conversation is cleared.
    */
   async dispose(clusterId: string): Promise<void> {
-    this.store.writeSessionId(clusterId, undefined);
     const session = this.sessions.get(clusterId);
+    if (await session?.clearConnected()) return;
+    this.store.writeSessionId(clusterId, undefined);
     if (session) {
       this.sessions.delete(clusterId);
       await session.dispose(false);

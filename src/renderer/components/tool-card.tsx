@@ -40,6 +40,7 @@ const TOOL_DESCRIPTIONS: Record<string, { title: string; material: string }> = {
   freelens_kubectl: { title: "Run kubectl", material: "terminal" },
   freelens_helm: { title: "Run helm", material: "anchor" },
   Agent: { title: "Subagent", material: "smart_toy" },
+  ExitPlanMode: { title: "Present the plan", material: "checklist" },
 };
 
 /** Map a tool name to a human title and icon; external MCP tools show `server: tool`. */

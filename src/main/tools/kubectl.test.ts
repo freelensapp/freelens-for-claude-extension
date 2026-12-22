@@ -334,9 +334,9 @@ describe("broker gating for freelens_kubectl", () => {
 
   const input = { args: ["delete", "pod", "web"] };
 
-  it("denies in autoReadOnly mode without a request", async () => {
+  it("denies in plan mode without a request", async () => {
     const { broker, events } = makeBroker();
-    broker.setMode("autoReadOnly");
+    broker.setMode("plan");
     const decision = await broker.decideMutating("freelens_kubectl", input);
     expect(decision.behavior).toBe("deny");
     expect(events.some((e) => e.type === "permission_request")).toBe(false);

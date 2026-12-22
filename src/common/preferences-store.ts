@@ -35,6 +35,19 @@ export function normalizeIdleCompactionTokens(value: number): number {
   return Math.max(MIN_IDLE_COMPACTION_TOKENS, Math.round(value));
 }
 
+/** Whether the chat of one cluster is connected to claude.ai when it starts; `default` follows the preference. */
+export const CLUSTER_REMOTE_CONTROL = ["default", "on", "off"] as const;
+export type ClusterRemoteControl = (typeof CLUSTER_REMOTE_CONTROL)[number];
+
+/** Whether the chat of a cluster turns Remote Control on when it starts. */
+export function startsRemoteControl(
+  preferences: Pick<PreferencesState, "autoRemoteControl" | "clusterRemoteControl">,
+  clusterId: string,
+): boolean {
+  const choice = preferences.clusterRemoteControl[clusterId];
+  return choice === "on" || (choice !== "off" && preferences.autoRemoteControl);
+}
+
 export interface PreferencesStoreModel {
   /** Require a user approval before the agent reads pod logs. */
   podLogsRequireApproval: boolean;
@@ -48,6 +61,10 @@ export interface PreferencesStoreModel {
   customAgentRules: string;
   /** Extra rules for the chat of one cluster, by cluster id; edited in the settings of the cluster. */
   clusterRules: Record<string, string>;
+  /** Connect every chat to claude.ai when it starts. */
+  autoRemoteControl: boolean;
+  /** The clusters that do not follow `autoRemoteControl`, by cluster id; edited in the settings of the cluster. */
+  clusterRemoteControl: Record<string, ClusterRemoteControl>;
   /** Absolute path to the claude binary; empty means auto-detect. */
   claudeCodePath: string;
   /** Default model alias for clusters that have not picked one; empty means default. */
@@ -84,6 +101,8 @@ export interface PreferencesState {
   readonly basePrompt: string;
   readonly customAgentRules: string;
   readonly clusterRules: Readonly<Record<string, string>>;
+  readonly autoRemoteControl: boolean;
+  readonly clusterRemoteControl: Readonly<Record<string, ClusterRemoteControl>>;
   readonly claudeCodePath: string;
   readonly defaultModel: string;
   readonly mcpEnabled: boolean;
@@ -107,6 +126,8 @@ const defaults: PreferencesStoreModel = {
   basePrompt: "",
   customAgentRules: "",
   clusterRules: {},
+  autoRemoteControl: false,
+  clusterRemoteControl: {},
   claudeCodePath: "",
   defaultModel: "",
   mcpEnabled: false,
@@ -127,6 +148,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
   basePrompt = defaults.basePrompt;
   customAgentRules = defaults.customAgentRules;
   clusterRules: Record<string, string> = defaults.clusterRules;
+  autoRemoteControl = defaults.autoRemoteControl;
+  clusterRemoteControl: Record<string, ClusterRemoteControl> = defaults.clusterRemoteControl;
   claudeCodePath = defaults.claudeCodePath;
   defaultModel = defaults.defaultModel;
   mcpEnabled = defaults.mcpEnabled;
@@ -152,8 +175,10 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       basePromptEnabled: observable,
       basePrompt: observable,
       customAgentRules: observable,
-      // A plain object that is replaced, never changed: a proxy would not go through IPC.
+      // Plain objects that are replaced, never changed: a proxy would not go through IPC.
       clusterRules: observableRef,
+      clusterRemoteControl: observableRef,
+      autoRemoteControl: observable,
       claudeCodePath: observable,
       defaultModel: observable,
       mcpEnabled: observable,
@@ -174,6 +199,12 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
     this.clusterRules = rules.trim() ? { ...others, [clusterId]: rules } : others;
   }
 
+  /** Set the Remote Control of one cluster; `default` removes its entry. */
+  setClusterRemoteControl(clusterId: string, choice: ClusterRemoteControl): void {
+    const { [clusterId]: _previous, ...others } = this.clusterRemoteControl;
+    this.clusterRemoteControl = choice === "default" ? others : { ...others, [clusterId]: choice };
+  }
+
   fromStore(model: Partial<PreferencesStoreModel>): void {
     this.podLogsRequireApproval = model.podLogsRequireApproval ?? defaults.podLogsRequireApproval;
     this.podLogsTailLines = model.podLogsTailLines ?? defaults.podLogsTailLines;
@@ -181,6 +212,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
     this.basePrompt = model.basePrompt ?? defaults.basePrompt;
     this.customAgentRules = model.customAgentRules ?? defaults.customAgentRules;
     this.clusterRules = { ...(model.clusterRules ?? defaults.clusterRules) };
+    this.autoRemoteControl = model.autoRemoteControl ?? defaults.autoRemoteControl;
+    this.clusterRemoteControl = { ...(model.clusterRemoteControl ?? defaults.clusterRemoteControl) };
     this.claudeCodePath = model.claudeCodePath ?? defaults.claudeCodePath;
     this.defaultModel = model.defaultModel ?? defaults.defaultModel;
     this.mcpEnabled = model.mcpEnabled ?? defaults.mcpEnabled;
@@ -204,6 +237,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       basePrompt: this.basePrompt,
       customAgentRules: this.customAgentRules,
       clusterRules: this.clusterRules,
+      autoRemoteControl: this.autoRemoteControl,
+      clusterRemoteControl: this.clusterRemoteControl,
       claudeCodePath: this.claudeCodePath,
       defaultModel: this.defaultModel,
       mcpEnabled: this.mcpEnabled,

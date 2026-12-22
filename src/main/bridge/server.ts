@@ -254,6 +254,17 @@ export class BridgeServer {
       return;
     }
 
+    const remoteId = matchCluster(pathname, "remote-control");
+    if (req.method === "POST" && remoteId) {
+      const body = (await readJsonBody(req)) as { enabled?: unknown };
+      if (typeof body.enabled !== "boolean") {
+        sendJson(res, 400, { error: "Invalid value of enabled" });
+        return;
+      }
+      sendJson(res, 200, await this.deps.sessionManager.setRemoteControl(remoteId, body.enabled));
+      return;
+    }
+
     const retryId = matchCluster(pathname, "retry");
     if (req.method === "POST" && retryId) {
       const result = await this.deps.sessionManager.retry(retryId);

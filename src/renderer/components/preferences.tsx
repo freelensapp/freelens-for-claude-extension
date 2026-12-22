@@ -38,6 +38,7 @@ export function PreferencesInput() {
   const [basePromptEnabled, setBasePromptEnabled] = useState(prefs.basePromptEnabled);
   const [basePrompt, setBasePrompt] = useState(prefs.basePrompt || DEFAULT_BASE_PROMPT);
   const [customAgentRules, setCustomAgentRules] = useState(prefs.customAgentRules);
+  const [autoRemoteControl, setAutoRemoteControl] = useState(prefs.autoRemoteControl);
   const [podLogsRequireApproval, setPodLogsRequireApproval] = useState(prefs.podLogsRequireApproval);
   const [podLogsTailLines, setPodLogsTailLines] = useState(String(prefs.podLogsTailLines));
   const [mcpEnabled, setMcpEnabled] = useState(prefs.mcpEnabled);
@@ -74,6 +75,11 @@ export function PreferencesInput() {
   const onRulesChange = (value: string) => {
     setCustomAgentRules(value);
     prefs.customAgentRules = value;
+  };
+
+  const onAutoRemoteControlChange = (checked: boolean) => {
+    setAutoRemoteControl(checked);
+    prefs.autoRemoteControl = checked;
   };
 
   const onApprovalChange = (checked: boolean) => {
@@ -192,6 +198,18 @@ export function PreferencesInput() {
       </div>
 
       <div className={styles.field}>
+        <Switch checked={autoRemoteControl} onChange={onAutoRemoteControlChange}>
+          Turn on Remote Control in every chat
+        </Switch>
+        <div className={styles.hint}>
+          Connects a chat to claude.ai as soon as it opens, so that you can go on with it in the Claude app. The
+          conversations, with the manifests and logs that the tools read, are then stored on the servers of Anthropic.
+          The settings of a cluster can change it for its chat. Applied when a chat starts; an open one is switched with
+          /remote-control.
+        </div>
+      </div>
+
+      <div className={styles.field}>
         <SubTitle title="Default tail lines" />
         <Input
           theme="round-black"
@@ -209,7 +227,7 @@ export function PreferencesInput() {
         </Switch>
         <div className={styles.hint}>
           Extra MCP servers are started with each new session and their tools require approval, except in the Auto and
-          YOLO modes, and are refused in the Auto read-only mode.
+          YOLO modes, and are refused in the Plan mode.
         </div>
       </div>
 

@@ -12,6 +12,7 @@ import {
   type EffortLevel,
   type PermissionBehavior,
   type PermissionMode,
+  type RemoteControlResponse,
   type SessionEvent,
   type StatusResponse,
 } from "../../common/protocol";
@@ -169,6 +170,18 @@ export class BridgeClient {
       body: JSON.stringify({ effort }),
     });
     if (!response.ok) throw new Error(`set effort failed: ${response.status}`);
+  }
+
+  /** Connect the chat to claude.ai or disconnect it; rejects with the reason when Claude Code refuses. */
+  async setRemoteControl(clusterId: string, enabled: boolean): Promise<void> {
+    const response = await this.request(`/clusters/${encodeURIComponent(clusterId)}/remote-control`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ enabled }),
+    });
+    if (!response.ok) throw new Error(`remote control failed: ${response.status}`);
+    const { error } = (await response.json()) as RemoteControlResponse;
+    if (error) throw new Error(error);
   }
 
   /** Re-run the last failed turn. Resolves for a 202, rejects for a 409/other. */

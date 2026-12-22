@@ -13,17 +13,18 @@ import { type EffortLevel, isPermissionMode, type PermissionMode } from "./proto
 // back in the same mode after Freelens is restarted.
 //
 // `auto` and `yolo` are never persisted, so after a restart the chat always comes back in a
-// mode that asks before every mutation or denies it.
+// mode that asks before every mutation other than an edit, or denies it.
 
 /** The permission modes that may be persisted (`auto` and `yolo` are never stored). */
 export type PersistedPermissionMode = Exclude<PermissionMode, "auto" | "yolo">;
 
 /**
- * The mode of an entry loaded from disk. Any mode this version does not have
- * becomes `manual`, `readOnly` and `approve` of older versions included:
- * `readOnly` asked before a pod log read, which `autoReadOnly` does not.
+ * The mode of an entry loaded from disk. `autoReadOnly` of older versions
+ * refused what `plan` refuses; any other mode this version does not have
+ * becomes `manual`.
  */
 function persistedMode(value: unknown): PersistedPermissionMode {
+  if (value === "autoReadOnly") return "plan";
   return isPermissionMode(value) && value !== "auto" && value !== "yolo" ? value : "manual";
 }
 

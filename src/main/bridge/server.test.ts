@@ -48,6 +48,7 @@ const sessionManager = {
   setPermissionMode: vi.fn(() => true),
   setModel: vi.fn(() => {}),
   setEffort: vi.fn(() => {}),
+  setRemoteControl: vi.fn(async () => ({})),
   retry,
   getClusterUsage,
   getClusterModels,
@@ -288,6 +289,14 @@ describe("effort route", () => {
   it("rejects an unknown level", async () => {
     const response = await authedPost("/clusters/c1/effort", { effort: "extreme" });
     expect(response.status).toBe(400);
+  });
+});
+
+describe("remote control route", () => {
+  it("takes a boolean only", async () => {
+    expect((await authedPost("/clusters/c1/remote-control", { enabled: true })).status).toBe(200);
+    expect(sessionManager.setRemoteControl).toHaveBeenCalledExactlyOnceWith("c1", true);
+    expect((await authedPost("/clusters/c1/remote-control", { enabled: "yes" })).status).toBe(400);
   });
 });
 

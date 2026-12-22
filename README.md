@@ -232,12 +232,15 @@ process; a problem Freelens went on from stays in the card as a warning.
 
   | Mode                 | Pod logs, `kubectl` and `helm` reads | Changes                   | External MCP tools |
   | -------------------- | ------------------------------------ | ------------------------- | ------------------ |
-  | **Auto read-only**   | run                                  | refused                   | refused            |
   | **Manual** (default) | ask                                  | ask                       | ask                |
-  | **Accept reads**     | run                                  | ask                       | ask                |
+  | **Accept edits**     | run                                  | edits run, the rest asks  | ask                |
+  | **Plan**             | run                                  | refused                   | refused            |
   | **Auto**             | run                                  | run, destructive ones ask | run                |
   | **YOLO**             | run                                  | run                       | run                |
 
+  An edit is a resource that Claude creates, updates or patches with the
+  dedicated tools. In Plan, Claude reads, writes a plan and asks you to approve
+  it; after that the chat goes back to the mode it was in before.
   YOLO is offered only when "Offer the YOLO mode" is on in the preferences.
   The other read-only tools run in every mode. A `kubectl` or `helm` command
   is a read only when it is a known one, such as `kubectl get` or `helm list`,
@@ -265,6 +268,29 @@ process; a problem Freelens went on from stays in the card as a warning.
   about the whole cluster; you can add your own in preferences, or have the
   built-in ones show only until the first message of a chat.
 
+### Remote Control
+
+**Remote Control...** in the **[/]** menu, or `/rc`, connects a chat to
+claude.ai, so that you can follow it, write to it and answer its approvals from
+the Claude app or a browser. It works while
+Freelens runs and the cluster is connected. The permission mode of the chat
+applies to remote messages too. The mode is the same in both places, so a change
+in one shows in the other; YOLO shows as Auto in the Claude app.
+
+Clearing the conversation, in Freelens or in the Claude app, clears it in both
+and keeps the connection. Preferences that apply at the next new chat need
+Remote Control turned off before you clear it.
+
+While it is on, the conversation is stored on the servers of Anthropic: your
+messages, the answers, and what the tools read from the cluster, such as
+manifests and logs. It needs a Claude subscription and a login with claude.ai;
+an organization can turn it off.
+
+It is off until you turn it on in a chat. To have it on in every chat as soon as
+it opens, use the preference **Turn on Remote Control in every chat**; the
+**Freelens for Claude** tab of the settings of a cluster turns it on or off for
+the chat of that cluster only.
+
 ### Cluster analyzer subagent
 
 For broad investigations Claude can delegate to a read-only
@@ -290,6 +316,7 @@ where noted, changes apply to the next new chat.
 | Default model                            | empty (`model` of `~/.claude/settings.json`, else the Claude Code default) | Used for clusters that have not picked a model in the chat              |
 | Custom agent rules                       | empty                                                                      | Extra rules appended to the system prompt of every new session          |
 | Require approval before reading pod logs | on                                                                         | Prompt before `freelens_pod_logs` runs, in the Manual mode              |
+| Turn on Remote Control in every chat     | off                                                                        | Connect a chat to claude.ai when it starts                              |
 | Default tail lines                       | 1000                                                                       | Lines read from the end of a log when Claude does not request an amount |
 | Enable MCP servers                       | off                                                                        | Start your MCP servers alongside the built-in tools                     |
 | MCP JSON configuration                   | empty `mcpServers`                                                         | Claude-Desktop-style JSON, applied at the next new chat                 |
