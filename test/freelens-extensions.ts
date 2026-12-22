@@ -90,6 +90,7 @@ export const Renderer = {
     Icon,
     LineProgress,
     MonacoEditor,
+    NamespaceSelectFilter: () => React.createElement("div", { "data-testid": "namespace-select-filter" }),
     SubTitle,
   },
   K8sApi: {

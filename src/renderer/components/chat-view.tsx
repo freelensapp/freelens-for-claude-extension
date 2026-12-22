@@ -42,7 +42,7 @@ import type {
 import type { BridgeClient } from "../api/bridge-client";
 import type { ToolChild, ToolPreparation } from "./tool-card";
 
-const { Icon } = Renderer.Component;
+const { Icon, NamespaceSelectFilter } = Renderer.Component;
 
 /** The composer textarea grows from one line up to roughly this many. */
 const MAX_TEXTAREA_HEIGHT = 9;
@@ -993,6 +993,9 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
                 </option>
               ))}
             </select>
+            <div className={styles.namespaces}>
+              <NamespaceSelectFilter id="freelens-for-claude-namespaces" />
+            </div>
             <button
               type="button"
               className={styles.sendButton}

@@ -45,6 +45,7 @@ import {
 import { buildContextResponse } from "./context";
 import { IdleCompactionTimer, isWorthCompacting } from "./idle-compaction";
 import { parseUserMcpConfig } from "./mcp-config";
+import { NamespaceContext } from "./namespace-context";
 import { PermissionBroker, type ResolveResult } from "./permission-broker";
 import { isPersistedToolProgress, PreparationProgress } from "./preparation-progress";
 import { approvalGuard, CLAUDE_MODES, chatMode, promptText, switchRemoteControl } from "./remote-control";
@@ -53,6 +54,8 @@ import { buildPlanLimits, buildUsageResponse } from "./usage";
 import { readUserSettings } from "./user-settings";
 
 import type {
+  HookInput,
+  HookJSONOutput,
   McpServerConfig,
   ModelInfo,
   Query,
@@ -302,6 +305,7 @@ class ClusterSession {
   private readonly requestedModes: SdkPermissionMode[] = [];
   /** Called once Claude Code dropped the conversation (`true`), or the session ended before that. */
   private clearDone?: (cleared: boolean) => void;
+  private readonly namespaceContext = new NamespaceContext();
   private readonly idleTimer = new IdleCompactionTimer(() => void this.compactIdle());
   /** The idle compaction in progress, until its `result` arrives; `done` once Claude Code reported the summary. */
   private idleCompaction?: { done: boolean };
@@ -698,6 +702,8 @@ class ClusterSession {
     const startMode = CLAUDE_MODES[this.broker.getMode()];
     this.claudeMode = startMode === "auto" ? "default" : startMode;
     this.requestedModes.length = 0;
+    if (resume) this.namespaceContext.forget();
+    else this.namespaceContext.reset();
     this.queryHandle = query({
       prompt: this.input,
       options: {
@@ -731,6 +737,9 @@ class ClusterSession {
         // Without it the prompts of a remote client are not in the stream, only their answers.
         extraArgs: { "replay-user-messages": null },
         canUseTool: (toolName, input, extra) => this.canUseTool(toolName, input, extra),
+        // A hook rather than text added to the message: it covers the prompts of a remote client too, and the
+        // message stays as the user wrote it.
+        hooks: { UserPromptSubmit: [{ hooks: [async (hook) => this.addNamespaceContext(hook)] }] },
         ...(resume ? { resume } : {}),
         ...(model ? { model } : {}),
         ...(this.selectedEffort ? { effort: this.selectedEffort } : {}),
@@ -747,6 +756,13 @@ class ClusterSession {
       },
     });
     this.syncClaudeMode();
+  }
+
+  /** Give Claude the namespace filter with a prompt when it changed since Claude was last told. */
+  private addNamespaceContext(hook: HookInput): HookJSONOutput {
+    if (hook.hook_event_name !== "UserPromptSubmit") return {};
+    const additionalContext = this.namespaceContext.forPrompt(hook.prompt, this.appContext().namespaces);
+    return additionalContext ? { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext } } : {};
   }
 
   /**
@@ -930,6 +946,7 @@ class ClusterSession {
     this.lastUserText = undefined;
     this.thinkingText = "";
     this.resumed = false;
+    this.namespaceContext.reset();
     this.idleTimer.cacheLost();
     this.idleCompactedTo = undefined;
     this.sessionId = undefined;
@@ -1027,6 +1044,7 @@ class ClusterSession {
           this.emit(sessionEvent("local_command_output", { content: String(system.content ?? "") }));
         } else if (system.subtype === "compact_boundary") {
           if (this.idleCompaction) this.idleCompaction.done = true;
+          this.namespaceContext.forget();
           this.emit(
             sessionEvent("compaction", {
               trigger: this.idleCompaction ? "idle" : (system.compact_metadata?.trigger ?? "auto"),

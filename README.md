@@ -100,6 +100,10 @@ You can also build and pack the extension yourself — see
   are no such limits and no donut.
 - **Model** and **effort** badges next to the donuts, showing what the next
   turn will use; clicking one opens its dialog.
+- The **namespace filter** of Freelens in the composer, the same as above the
+  lists of resources: a change in one place shows in the other. With namespaces
+  selected, Claude takes a question that names none to be about them. It is a
+  hint, not a restriction: ask about the whole cluster to look further.
 - Context compaction, automatic or on demand, with a notice in the
   transcript when it happens. A long conversation left idle for about an
   hour is compacted too, shortly before its prompt cache expires, so that

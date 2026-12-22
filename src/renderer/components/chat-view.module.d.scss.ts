@@ -29,6 +29,7 @@ declare const classNames: {
   readonly modelBadge: "modelBadge";
   readonly badge: "badge";
   readonly composerRight: "composerRight";
+  readonly namespaces: "namespaces";
   readonly sendButton: "sendButton";
 };
 export = classNames;

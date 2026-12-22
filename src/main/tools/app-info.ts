@@ -27,15 +27,16 @@ export interface AppContext {
 /** The most namespaces named in one line; the rest are counted. */
 const MAX_NAMES = 100;
 
-function names(list: string[]): string {
+/** The names in one line. */
+export function joinNames(list: string[]): string {
   const rest = list.length - MAX_NAMES;
   return list.slice(0, MAX_NAMES).join(", ") + (rest > 0 ? `, and ${rest} more` : "");
 }
 
 function namespaceLines({ listed, selected }: NamespaceView): string[] {
   return [
-    `- namespaces selected in the filter: ${selected.length > 0 ? names(selected) : "all"}`,
-    ...(listed.length > 0 ? [`- namespaces the filter offers: ${names(listed)}`] : []),
+    `- namespaces selected in the filter: ${selected.length > 0 ? joinNames(selected) : "all"}`,
+    ...(listed.length > 0 ? [`- namespaces the filter offers: ${joinNames(listed)}`] : []),
   ];
 }
 
