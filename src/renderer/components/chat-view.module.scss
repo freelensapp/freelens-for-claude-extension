@@ -290,10 +290,45 @@
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  min-width: 0;
+
+  > * {
+    flex: none;
+  }
+
+  // In a narrow window a long model name gives way, not the controls around it.
+  > .modelBadge {
+    flex: 0 1 auto;
+  }
+}
+
+.badge {
+  padding: 0.15em 0.6em;
+  cursor: pointer;
+  border: 1px solid var(--borderColor, rgba(127, 127, 127, 0.4));
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8em;
+  white-space: nowrap;
+  opacity: 0.7;
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+.modelBadge {
+  min-width: 3em;
+  max-width: 20em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .composerRight {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.5rem;
 }
