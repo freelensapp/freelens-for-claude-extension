@@ -15,7 +15,7 @@ the reason for each rule, and what is specific to this extension (a bundled
 Node stack in main, an HTTP bridge between the processes).
 
 - **Language**: TypeScript 7.x
-- **Runtime**: Freelens >= 2.0.0 (extension API v2)
+- **Runtime**: Freelens >= 2.2.0 (extension API v2)
 - **Toolchain**: Node.js 24.x, pnpm 12.x, yq 4.x and cosign 3.x (`mise.toml`
   with `mise.lock`; Node also in `.nvmrc`)
 - **Package manager**: pnpm 12.x (`packageManager`)
@@ -764,7 +764,7 @@ opens (see "Checking the Extension in Freelens Dev"), so they need no package of
 Freelens and no file of its checkout; Freelens dev is the only dependency, and
 it is not in `package.json`. `playwright` is a devDependency at the version of
 Freelens's catalog. The workflow builds the extension, checks out Freelens at
-each release tag of its matrix (`v2.0.0`, `v2.1.0`), starts `pnpm dev` there in the
+each release tag of its matrix (`v2.2.0`), starts `pnpm dev` there in the
 background under `xvfb-run`, with its output in a file and a fresh profile in
 `FREELENS_INTEGRATION_TESTING_DIR`, waits until the CDP endpoint answers, and
 runs `pnpm test:integration` here. The job `integration tests` waits for every
@@ -896,18 +896,23 @@ refresh loses the race, its requests fail on its own proxy
 destroyed`); those errors come and go with the timing of a run and say
 nothing about the extension, and the session no longer collects them.
 
-The code the sessions share is in `integration/__tests__/extension-helpers.ts`:
-connecting to the app with the error collector, installing the extension,
-connecting and disconnecting the kind cluster, kubectl, the chat, and the
-selectors. Its name does not match `*.tests.ts`, so Vitest does not collect
-it. Its common part, up to the preferences, is the example extension's, and
-is kept in step with it. The chat's transcript items are found by the class
-names that CSS modules give them in the bundle (`_assistantBubble_`,
-`_errorItem_`, `_errorBanner_`), and an error item or banner fails the prompt
-with its text. `integration/tsconfig.json` compiles the directory with Node
-and the DOM, because the callbacks of `page.evaluate` run in the page, and
-with the types of `@freelensapp/extensions`, which declare
-`globalThis.FreelensExtensionApi` for them.
+The code the sessions share is in
+`integration/__tests__/extension-helpers.ts`: connecting to the app with the
+error collector, installing the extension, connecting and disconnecting the
+kind cluster, kubectl, the chat, and the selectors. Its name does not match
+`*.tests.ts`, so Vitest does not collect it. Its common part, up to the
+preferences, is the example extension's, and is kept in step with it. The
+Extensions page lists the installed extensions as cards, and the helpers take
+the extension's card by its test ids. One part differs from the example
+extension: the marketplace lists this extension, so its card shows the display
+name once the app has loaded the list, with the package name as the tooltip of
+the title, and the helpers accept either. The chat's transcript items are
+found by the class names that CSS modules give them in the bundle
+(`_assistantBubble_`, `_errorItem_`, `_errorBanner_`), and an error item or
+banner fails the prompt with its text. `integration/tsconfig.json` compiles
+the directory with Node and the DOM, because the callbacks of `page.evaluate`
+run in the page, and with the types of `@freelensapp/extensions`, which
+declare `globalThis.FreelensExtensionApi` for them.
 
 Four variables configure the sessions. `FREELENS_CDP_URL` is the CDP endpoint
 (`http://127.0.0.1:9223` by default), `FREELENS_MAIN_LOG` the main log,
@@ -1053,8 +1058,8 @@ syncs of the dev profile" in Freelens's `DEVELOPMENT.md`).
    `dist/`.
 2. On the Extensions page, enter the checkout's directory and press
    "Install". Freelens then asks whether to load the extension in place;
-   confirm that too. The table lists the extension as "in place, unverified"
-   and enabled.
+   confirm that too. The card of the extension shows it as enabled, with
+   the directory as its source in the collapsed details.
 3. A rebuild, by `pnpm build` or by `pnpm dev` of the extension, reloads it
    once in the root frame and once in each cluster frame, and reloads main.
    Each main reload stops the bridge and logs
