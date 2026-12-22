@@ -121,6 +121,17 @@ class ExtensionStore<_T> {
 }
 
 export const Common = {
+  App: {
+    appName: "Freelens",
+    version: "2.2.0",
+    isMac: false,
+    isWindows: false,
+    isLinux: true,
+    isFlatpak: false,
+    isSnap: false,
+    issuesTrackerUrl: "https://github.com/freelensapp/freelens/issues",
+    getEnabledExtensions: vi.fn<() => string[]>(() => []),
+  },
   logger: {
     debug: vi.fn(),
     info: vi.fn(),

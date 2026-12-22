@@ -6,6 +6,7 @@
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { DEFAULT_POD_LOGS_TAIL_LINES } from "../../common/preferences-store";
 import { RESERVED_MCP_SERVER_NAME } from "../../common/protocol";
+import { appInfoSchema, runAppInfo } from "./app-info";
 import { ProcessRegistry } from "./cli-exec";
 import { clusterVersionSchema, runClusterVersion } from "./cluster-version";
 import { type CreateResourceInput, createResourceSchema, runCreateResource } from "./create-resource";
@@ -22,6 +23,7 @@ import { runWarningEvents, type WarningEventsInput, warningEventsSchema } from "
 
 import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 
+import type { ExtensionInfo } from "./app-info";
 import type { PreparationReports } from "./cli-exec";
 import type { KubeClient } from "./kube-client";
 
@@ -34,6 +36,7 @@ export const READ_ONLY_TOOL_NAMES = [
   "freelens_pod_logs",
   "freelens_warning_events",
   "freelens_cluster_version",
+  "freelens_app_info",
 ] as const;
 
 /** Mutating tools: routed through `canUseTool` for approval. */
@@ -90,6 +93,10 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
   freelens_pod_logs: "Fetch a snapshot of a pod's logs, optionally filtered by a regex.",
   freelens_warning_events: "List Warning-type events across the cluster or a namespace, most recent first.",
   freelens_cluster_version: "Report the Kubernetes API server version (gitVersion, major/minor, platform, buildDate).",
+  freelens_app_info:
+    "Describe the Freelens application this chat runs in: its version, the operating system, the names of the " +
+    "enabled extensions, and how it lists this cluster. Use it for a question about Freelens or its extensions, and " +
+    "for a bug report.",
   freelens_create_resource: "Create a Kubernetes resource from a full manifest. Requires user approval.",
   freelens_update_resource: "Replace a Kubernetes resource with a full manifest. Requires user approval.",
   freelens_patch_resource:
@@ -145,12 +152,13 @@ export function toolUseIdOf(extra: unknown): string | undefined {
 
 /**
  * Build an in-process MCP server exposing the Kubernetes tools, bound to a
- * single cluster's kube client. `podLogsTailLines` is read lazily on each call
+ * single cluster's kube client. `extensionInfo` is read on each call too. `podLogsTailLines` is read lazily on each call
  * so a preference change applies without rebuilding the server. The kubectl
  * and helm tools report the preparation of their kubectl to `preparations`.
  */
 export function createKubeMcpServer(
   client: KubeClient,
+  extensionInfo: () => ExtensionInfo,
   podLogsTailLines: () => number = () => DEFAULT_POD_LOGS_TAIL_LINES,
   registry: ProcessRegistry = new ProcessRegistry(),
   preparations?: PreparationReports,
@@ -174,6 +182,9 @@ export function createKubeMcpServer(
       ),
       tool("freelens_cluster_version", TOOL_DESCRIPTIONS.freelens_cluster_version, clusterVersionSchema, () =>
         guard(() => runClusterVersion(client)),
+      ),
+      tool("freelens_app_info", TOOL_DESCRIPTIONS.freelens_app_info, appInfoSchema, () =>
+        guard(() => runAppInfo(client.clusterId, extensionInfo())),
       ),
       tool(
         "freelens_create_resource",

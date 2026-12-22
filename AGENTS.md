@@ -166,6 +166,7 @@ src/
       pod-logs.ts          # freelens_pod_logs tool (previous, timestamps, configurable tail-lines default)
       warning-events.ts    # freelens_warning_events tool
       cluster-version.ts   # freelens_cluster_version tool
+      app-info.ts          # freelens_app_info tool (Common.App, enabled extensions by name, the cluster in the catalog)
       create-resource.ts   # freelens_create_resource tool
       update-resource.ts   # freelens_update_resource tool (backup + diff)
       patch-resource.ts    # freelens_patch_resource tool (incl. scale subresource)
@@ -793,7 +794,7 @@ test: it is a shim that reads `Common`, `Main` and `Renderer` off
 mocks. The `alias` in `vitest.config.ts` points the import at
 `test/freelens-extensions.ts`, for the tests and for the extension code they
 import. The stub covers only what the tests use (the `ExtensionStore` base
-class, `Common.logger`, `Common.Clusters`, `Common.Util.bytesToUnits`,
+class, `Common.App`, `Common.logger`, `Common.Clusters`, `Common.Util.bytesToUnits`,
 `Main.Catalog.getClusterById`, `Main.K8sApi.KubeJsonApi.forCluster`,
 `Main.Shell`, `Renderer.Catalog`, the `Main.Ipc` and `Renderer.Ipc` base
 classes, whose `handle` and `invoke` are mocks, and stand-ins for `Icon`, for

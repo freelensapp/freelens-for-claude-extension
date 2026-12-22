@@ -166,8 +166,10 @@ function makeManager(
     writeEffort: () => {},
     ...stored,
   };
-  return new SessionManager(resolveClaudeCodePath, baseDir, store, preferences);
+  return new SessionManager(resolveClaudeCodePath, baseDir, store, preferences, extensionInfo);
 }
+
+const extensionInfo = () => ({ name: "@freelensapp/for-claude-extension", version: "1.2.3" });
 
 /** Let the background consume loop drain any buffered messages. */
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10));
@@ -1060,7 +1062,13 @@ describe("tool result outcome", () => {
       writeModel: () => {},
       writeEffort: () => {},
     };
-    const manager = new SessionManager(() => undefined, mkdtempSync(join(tmpdir(), "yolo-")), store, preferences);
+    const manager = new SessionManager(
+      () => undefined,
+      mkdtempSync(join(tmpdir(), "yolo-")),
+      store,
+      preferences,
+      extensionInfo,
+    );
     const modes: string[] = [];
     manager.subscribe("y1", (event) => {
       if (event.type === "session_meta") modes.push(event.data.permissionMode);

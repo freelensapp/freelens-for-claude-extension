@@ -198,6 +198,7 @@ run automatically; whether the others ask first depends on the permission mode
 | `freelens_pod_logs`        | read-only | Fetch a snapshot of a pod's logs, optionally regex-filtered                             |
 | `freelens_warning_events`  | read-only | List Warning-type events, most recent first                                             |
 | `freelens_cluster_version` | read-only | Report the Kubernetes API server version                                                |
+| `freelens_app_info`        | read-only | Describe Freelens: version, operating system, enabled extensions, this cluster          |
 | `freelens_create_resource` | mutating  | Create a resource from a full manifest                                                  |
 | `freelens_update_resource` | mutating  | Replace a resource with a full manifest (backup + diff)                                 |
 | `freelens_patch_resource`  | mutating  | Patch a resource, or scale via the `scale` subresource                                  |

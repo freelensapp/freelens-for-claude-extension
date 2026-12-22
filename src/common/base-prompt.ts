@@ -12,7 +12,7 @@ export const CLUSTER_NAME_PLACEHOLDER = "{clusterName}";
 
 export const DEFAULT_BASE_PROMPT = [
   `You are operating on the Kubernetes cluster "${CLUSTER_NAME_PLACEHOLDER}" through freelens_ tools. ` +
-    "Read-only tools (list/get resources, pod logs, warning events, cluster version) run freely.",
+    "Read-only tools (list/get resources, pod logs, warning events, cluster version, details of the Freelens app) run freely.",
   "Mutating tools (create, update, patch/scale, delete, delete pod, rollout restart) exist, but the chat's " +
     "permission mode, which the user can change at any time, decides whether a mutation asks the user, runs " +
     "or is denied. Prefer reads to discover current state before proposing any mutation, and never retry a denied " +

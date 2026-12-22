@@ -64,6 +64,7 @@ import type {
 
 import type { PreferencesState } from "../../common/preferences-store";
 import type { ChatSessionState } from "../../common/session-store";
+import type { ExtensionInfo } from "../tools/app-info";
 import type { ApprovalTarget } from "../tools/approval";
 
 /** The read tool that may be gated behind an approval preference. */
@@ -315,6 +316,7 @@ class ClusterSession {
     private readonly store: ChatSessionState,
     private readonly preferences: PreferencesState,
     private readonly limits: SharedLimits,
+    private readonly extensionInfo: () => ExtensionInfo,
   ) {
     this.dir = clusterDir(baseDir, clusterId);
     this.transcriptFile = transcriptPath(baseDir, clusterId);
@@ -756,6 +758,7 @@ class ClusterSession {
     const servers: Record<string, McpServerConfig> = {
       [MCP_SERVER_NAME]: createKubeMcpServer(
         client,
+        this.extensionInfo,
         () => this.preferences.podLogsTailLines,
         this.cliRegistry,
         this.preparations,
@@ -1448,6 +1451,7 @@ export class SessionManager {
     private readonly baseDir: string,
     private readonly store: ChatSessionState,
     private readonly preferences: PreferencesState,
+    private readonly extensionInfo: () => ExtensionInfo,
   ) {
     this.stopYoloReaction = reaction(
       () => this.preferences.yoloModeEnabled,
@@ -1474,6 +1478,7 @@ export class SessionManager {
         this.store,
         this.preferences,
         this.limits,
+        this.extensionInfo,
       );
       this.sessions.set(clusterId, session);
     }

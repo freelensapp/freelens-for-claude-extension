@@ -51,7 +51,13 @@ describe("createKubeMcpServer", () => {
       },
     };
     const client = { clusterId: "c1", ensureConnected: () => {} } as unknown as KubeClient;
-    const server = createKubeMcpServer(client, undefined, new ProcessRegistry(), preparations);
+    const server = createKubeMcpServer(
+      client,
+      () => ({ name: "test", version: "1" }),
+      undefined,
+      new ProcessRegistry(),
+      preparations,
+    );
 
     const sent: { id?: number; result?: { content?: { text: string }[]; isError?: boolean } }[] = [];
     let deliver: ((message: unknown) => void) | undefined;
