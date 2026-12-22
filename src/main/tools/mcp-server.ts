@@ -21,7 +21,7 @@ import { type RolloutRestartInput, rolloutRestartSchema, runRolloutRestart } fro
 import { runUpdateResource, type UpdateResourceInput, updateResourceSchema } from "./update-resource";
 import { runWarningEvents, type WarningEventsInput, warningEventsSchema } from "./warning-events";
 
-import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
+import type { McpSdkServerConfigWithInstance, SdkMcpToolDefinition } from "@anthropic-ai/claude-agent-sdk";
 
 import type { AppContext } from "./app-info";
 import type { PreparationReports } from "./cli-exec";
@@ -151,11 +151,19 @@ export function toolUseIdOf(extra: unknown): string | undefined {
   return typeof id === "string" && id.length > 0 ? id : undefined;
 }
 
+/** The signal of the MCP request, which the SDK aborts when Claude Code cancels the call. */
+function signalOf(extra: unknown): AbortSignal | undefined {
+  const signal = (extra as { signal?: unknown } | undefined)?.signal;
+  return signal instanceof AbortSignal ? signal : undefined;
+}
+
 /**
  * Build an in-process MCP server exposing the Kubernetes tools, bound to a
  * single cluster's kube client. `appContext` is read on each call too. `podLogsTailLines` is read lazily on each call
  * so a preference change applies without rebuilding the server. The kubectl
  * and helm tools report the preparation of their kubectl to `preparations`.
+ * `onCancelled` gets the `tool_use` id of a call that Claude Code cancels, which
+ * comes before the call's result.
  */
 export function createKubeMcpServer(
   client: KubeClient,
@@ -163,12 +171,22 @@ export function createKubeMcpServer(
   podLogsTailLines: () => number = () => DEFAULT_POD_LOGS_TAIL_LINES,
   registry: ProcessRegistry = new ProcessRegistry(),
   preparations?: PreparationReports,
+  onCancelled?: (callId: string) => void,
 ): McpSdkServerConfigWithInstance {
   const cli = { clusterId: client.clusterId, ensureConnected: client.ensureConnected, registry, preparations };
+  const watched = (tools: SdkMcpToolDefinition<any>[]): SdkMcpToolDefinition<any>[] =>
+    tools.map((definition) => ({
+      ...definition,
+      handler: (args, extra) => {
+        const callId = toolUseIdOf(extra);
+        if (callId) signalOf(extra)?.addEventListener("abort", () => onCancelled?.(callId), { once: true });
+        return definition.handler(args, extra);
+      },
+    }));
   return createSdkMcpServer({
     name: MCP_SERVER_NAME,
     version: "0.1.0",
-    tools: [
+    tools: watched([
       tool("freelens_resources", TOOL_DESCRIPTIONS.freelens_resources, resourcesSchema, (args: ResourcesInput) =>
         guard(() => runResources(client, args)),
       ),
@@ -227,11 +245,11 @@ export function createKubeMcpServer(
         (args: RolloutRestartInput) => guard(() => runRolloutRestart(client, args)),
       ),
       tool("freelens_kubectl", TOOL_DESCRIPTIONS.freelens_kubectl, kubectlSchema, (args: KubectlInput, extra) =>
-        guard(() => runKubectl(cli, args, toolUseIdOf(extra))),
+        guard(() => runKubectl(cli, args, toolUseIdOf(extra), signalOf(extra))),
       ),
       tool("freelens_helm", TOOL_DESCRIPTIONS.freelens_helm, helmSchema, (args: HelmInput, extra) =>
-        guard(() => runHelm(cli, args, toolUseIdOf(extra))),
+        guard(() => runHelm(cli, args, toolUseIdOf(extra), signalOf(extra))),
       ),
-    ],
+    ]),
   });
 }

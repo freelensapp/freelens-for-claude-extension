@@ -288,15 +288,23 @@ export class ProcessRegistry {
 
   /**
    * Signal every tracked child with SIGTERM, then SIGKILL any survivor after a
-   * short grace period. Clears the set immediately so new work is not caught by
+   * short grace period. Forgets them immediately so new work is not caught by
    * the pending SIGKILL.
    */
   killAll(graceMs: number = KILL_GRACE_MS): void {
     this.killed++;
-    const snapshot = [...this.children];
-    this.children.clear();
+    this.terminate([...this.children], graceMs);
+  }
+
+  /** The same for one child, unless it has ended or was killed already. */
+  kill(child: CliChild, graceMs: number = KILL_GRACE_MS): void {
+    if (this.children.has(child)) this.terminate([child], graceMs);
+  }
+
+  private terminate(snapshot: CliChild[], graceMs: number): void {
     if (snapshot.length === 0) return;
     for (const child of snapshot) {
+      this.children.delete(child);
       try {
         child.kill("SIGTERM");
       } catch {
@@ -354,7 +362,9 @@ export function formatCliResult(
  * given registry for the session lifecycle and returning the formatted,
  * truncated result, after the problems the host reported while preparing it.
  * Starts nothing when the registry has killed its children since `generation`
- * was read. Never throws: a non-zero exit or spawn failure comes back as text.
+ * was read, or when `signal` is aborted, which also ends a running child: Claude
+ * Code aborts the call when a remote client stops the turn, and nothing else
+ * tells of it in time. Never throws: a non-zero exit or spawn failure comes back as text.
  */
 export function runCli(params: {
   prepared: PreparedCli;
@@ -364,15 +374,20 @@ export function runCli(params: {
   generation: number;
   execFile: ExecFileFn;
   registry: ProcessRegistry;
+  signal?: AbortSignal;
 }): Promise<string> {
-  const { prepared, label, args, timeoutMs, generation, execFile: execFileFn, registry } = params;
+  const { prepared, label, args, timeoutMs, generation, execFile: execFileFn, registry, signal } = params;
   const notes = prepared.problems.map((problem) => `[Freelens: ${problem}]\n\n`).join("");
-  if (registry.generation !== generation) {
+  if (signal?.aborted || registry.generation !== generation) {
     return Promise.resolve(`${notes}[${label} was not started: the turn was interrupted while it was being prepared]`);
   }
   return new Promise<string>((resolve) => {
     let child: CliChild | undefined;
+    const kill = (): void => {
+      if (child) registry.kill(child);
+    };
     const done = (error: ExecFileException | null, stdout: string, stderr: string): void => {
+      signal?.removeEventListener("abort", kill);
       if (child) registry.remove(child);
       resolve(`${notes}${formatCliResult(label, error, String(stdout ?? ""), String(stderr ?? ""))}`);
     };
@@ -383,5 +398,6 @@ export function runCli(params: {
       done,
     );
     registry.add(child);
+    signal?.addEventListener("abort", kill, { once: true });
   });
 }

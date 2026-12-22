@@ -51,7 +51,12 @@ export type HelmToolConfig = CliToolConfig;
  * with `callId`. Returns the captured output plus exit code (or an error line)
  * — never throws past the tool's `guard` wrapper.
  */
-export async function runHelm(config: HelmToolConfig, input: HelmInput, callId?: string): Promise<string> {
+export async function runHelm(
+  config: HelmToolConfig,
+  input: HelmInput,
+  callId?: string,
+  signal?: AbortSignal,
+): Promise<string> {
   validateCliArgs("helm", input.args);
   config.ensureConnected();
   const deps = config.deps ?? defaultCliDeps();
@@ -66,5 +71,6 @@ export async function runHelm(config: HelmToolConfig, input: HelmInput, callId?:
     generation,
     execFile: deps.execFile,
     registry: config.registry,
+    signal,
   });
 }

@@ -779,6 +779,7 @@ class ClusterSession {
         () => this.preferences.podLogsTailLines,
         this.cliRegistry,
         this.preparations,
+        (callId) => this.callCancelled(callId),
       ),
     };
     if (!this.preferences.mcpEnabled) return servers;
@@ -1148,7 +1149,8 @@ class ClusterSession {
         break;
       }
       case "result": {
-        const stopped = this.turnStopped;
+        // A stop from a remote client does not come through `interrupt`; the result tells of it.
+        const stopped = this.turnStopped || message.terminal_reason?.startsWith("aborted_") === true;
         this.turnStopped = false;
         this.planShown = false;
         const idleCompaction = this.idleCompaction;
@@ -1201,6 +1203,12 @@ class ClusterSession {
       if (denied) return "denied";
     }
     return isError ? "error" : "success";
+  }
+
+  /** Claude Code cancelled a call that runs: the turn was stopped, here or from a remote client. */
+  private callCancelled(callId: string): void {
+    if (this.openCalls.has(callId)) this.interruptedCalls.add(callId);
+    this.preparations.stop(callId);
   }
 
   async interrupt(): Promise<void> {

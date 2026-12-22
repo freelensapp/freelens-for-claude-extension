@@ -51,7 +51,12 @@ export type KubectlToolConfig = CliToolConfig;
  * the call with `callId`. Returns the captured output plus exit code (or an
  * error line) — never throws past the tool's `guard` wrapper.
  */
-export async function runKubectl(config: KubectlToolConfig, input: KubectlInput, callId?: string): Promise<string> {
+export async function runKubectl(
+  config: KubectlToolConfig,
+  input: KubectlInput,
+  callId?: string,
+  signal?: AbortSignal,
+): Promise<string> {
   validateCliArgs("kubectl", input.args);
   config.ensureConnected();
   const deps = config.deps ?? defaultCliDeps();
@@ -66,5 +71,6 @@ export async function runKubectl(config: KubectlToolConfig, input: KubectlInput,
     generation,
     execFile: deps.execFile,
     registry: config.registry,
+    signal,
   });
 }

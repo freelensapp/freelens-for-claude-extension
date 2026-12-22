@@ -124,6 +124,32 @@ describe("runCli", () => {
     expect(result).toBe("[helm was not started: the turn was interrupted while it was being prepared]");
     expect(execFileFn).not.toHaveBeenCalled();
   });
+
+  it("ends the child of an aborted call, and no other", async () => {
+    const registry = new ProcessRegistry();
+    const other = vi.fn<CliChild["kill"]>(() => true);
+    registry.add({ kill: other });
+    const kill = vi.fn<CliChild["kill"]>(() => true);
+    let end = (_error: Error, _stdout: string, _stderr: string) => {};
+    const execFileFn = vi.fn<ExecFileFn>((_file, _args, _options, callback) => {
+      end = callback as typeof end;
+      return { kill };
+    });
+    const controller = new AbortController();
+    const params = { prepared, label: "kubectl", timeoutMs: 1000, execFile: execFileFn, registry };
+    const run = runCli({ ...params, args: ["get", "pods", "-w"], generation: 0, signal: controller.signal });
+    controller.abort();
+    expect(kill).toHaveBeenCalledExactlyOnceWith("SIGTERM");
+    expect(other).not.toHaveBeenCalled();
+    end(Object.assign(new Error("killed"), { killed: true }), "", "");
+    expect(await run).toContain("terminated before completing");
+
+    // An aborted call starts nothing.
+    expect(await runCli({ ...params, args: ["version"], generation: 0, signal: controller.signal })).toContain(
+      "was not started",
+    );
+    expect(execFileFn).toHaveBeenCalledOnce();
+  });
 });
 
 describe("ProcessRegistry.killAll", () => {

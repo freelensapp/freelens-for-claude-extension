@@ -375,6 +375,15 @@ remote prompt arrives as a `user` message of the stream, but only with
 nothing reports that. The prompts sent from the chat come back too, and are told
 apart by their `uuid`.
 
+A stop from there does not come through `ClusterSession.interrupt` either.
+Claude Code cancels the MCP request of a running call, which aborts the signal
+that the tool's handler gets: `runCli` ends its child on it, or kubectl would
+run on until its timeout, and `callCancelled` marks the call as stopped, before
+its result comes. The turn ends as an error whose `terminal_reason` begins with
+`aborted_`, which is a stop and not a failure to retry. Claude Code also writes
+`[Request interrupted by user]` as a `user` message, which `promptText` leaves
+out, or the chat shows it as a prompt and Retry sends it.
+
 A remote `/clear` empties the conversation inside the running session: Claude
 Code sends `conversation_reset`, still with the old session id, and then an
 `init` with the new one. `resetConversation` drops the transcript and the stored

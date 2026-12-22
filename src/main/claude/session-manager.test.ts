@@ -414,7 +414,7 @@ describe("remote control", () => {
     await flush();
     answered.abort();
     await decision;
-    expect(of(events, "permission_resolved")).toEqual([expect.objectContaining({ remote: true })]);
+    expect(of(events, "permission_resolved")).toEqual([expect.objectContaining({ remote: true, reason: undefined })]);
   });
 
   const mode = (events: SessionEvent[]) =>
@@ -1213,6 +1213,31 @@ describe("tool result outcome", () => {
     const replay: SessionEvent[] = [];
     session.manager.subscribe("o9", (event) => replay.push(event));
     expect(types(replay)).toContain("turn_stopped");
+  });
+
+  it("ends a turn that a remote client stopped the same way", async () => {
+    const session = await startSession("o11");
+    for (const terminal_reason of ["aborted_streaming", "aborted_tools"]) {
+      session.emit({ type: "result", subtype: "error_during_execution", terminal_reason });
+    }
+    session.emit({ type: "result", subtype: "error_during_execution", terminal_reason: "model_error" });
+    await flush();
+    const ends = session.events.filter((event) => event.type === "turn_stopped" || event.type === "error");
+    expect(ends.map((event) => event.type)).toEqual(["turn_stopped", "turn_stopped", "error"]);
+  });
+
+  it("is interrupted for a call that Claude Code cancels, as a stop of a remote client does", async () => {
+    const session = await startSession("o12");
+    session.call("running", RESOURCES);
+    await flush();
+    const server = sdk.queries.at(-1)?.options.mcpServers["freelens-kube"];
+    const controller = new AbortController();
+    const extra = { signal: controller.signal, _meta: { "claudecode/toolUseId": "running" } };
+    void server.tools.find((tool: { name: string }) => tool.name === "freelens_app_info").handler({}, extra);
+    controller.abort();
+    session.result("running", true);
+    await flush();
+    expect(session.outcome("running")).toBe("interrupted");
   });
 
   it("keeps the retryable error for a turn that fails without a stop, also after a stopped one", async () => {

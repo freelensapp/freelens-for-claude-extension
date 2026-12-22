@@ -71,8 +71,9 @@ export async function switchRemoteControl(handle: Query, enabled: boolean, name?
   return typeof url === "string" && url.startsWith("https://claude.ai/") ? url : undefined;
 }
 
-/** What Claude Code writes into the conversation by itself: the parts of a local command and the summary of a compaction. */
-const OWN_TEXT = /^(<(command-|local-command-|system-reminder)|This session is being continued from)/;
+/** What Claude Code writes into the conversation by itself: a local command, the summary of a compaction, a stop. */
+const OWN_TEXT =
+  /^(<(command-|local-command-|system-reminder)|This session is being continued from|\[Request interrupted by user)/;
 
 /** The text of a prompt in a `user` message of the stream; `undefined` for a tool result and for Claude Code's own text. */
 export function promptText(message: Pick<SDKUserMessage, "message" | "isSynthetic" | "parent_tool_use_id">) {

@@ -57,5 +57,6 @@ describe("promptText", () => {
     expect(text("a skill", { isSynthetic: true })).toBeUndefined();
     expect(text("<local-command-stdout>done</local-command-stdout>")).toBeUndefined();
     expect(text("This session is being continued from a previous conversation.")).toBeUndefined();
+    expect(text([{ type: "text", text: "[Request interrupted by user for tool use]" }])).toBeUndefined();
   });
 });
