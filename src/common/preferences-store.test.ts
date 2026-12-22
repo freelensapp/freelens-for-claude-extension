@@ -33,6 +33,7 @@ describe("PreferencesStore", () => {
     expect(store.idleCompactionEnabled).toBe(true);
     expect(store.idleCompactionTokens).toBe(DEFAULT_IDLE_COMPACTION_TOKENS);
     expect(store.promptShortcuts).toBe("[]");
+    expect(store.keepBuiltinShortcuts).toBe(true);
   });
 
   it("round-trips through toJSON/fromStore", () => {
@@ -52,6 +53,7 @@ describe("PreferencesStore", () => {
     store.idleCompactionEnabled = false;
     store.idleCompactionTokens = 120_000;
     store.promptShortcuts = '[{ "title": "Nodes", "prompt": "List nodes" }]';
+    store.keepBuiltinShortcuts = false;
 
     const restored = new PreferencesStore();
     restored.fromStore(store.toJSON());
@@ -70,6 +72,7 @@ describe("PreferencesStore", () => {
     expect(restored.idleCompactionEnabled).toBe(false);
     expect(restored.idleCompactionTokens).toBe(120_000);
     expect(restored.promptShortcuts).toBe('[{ "title": "Nodes", "prompt": "List nodes" }]');
+    expect(restored.keepBuiltinShortcuts).toBe(false);
   });
 
   it("keeps the auto-compact window at a size Claude Code takes, or at its own", () => {

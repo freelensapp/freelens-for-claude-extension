@@ -131,7 +131,7 @@ src/
   common/
     bridge-store.ts        # ExtensionStore: bridge port synced main -> renderer (token always empty); IPC channel + BridgeConnection type
     session-store.ts       # ChatSessionStore: per-cluster sessionId + permission mode + model
-    preferences-store.ts   # PreferencesStore: pod logs, base prompt, agent rules, cluster rules, path override, default model, MCP config, subagents, auto-compact window, idle compaction, prompt shortcuts
+    preferences-store.ts   # PreferencesStore: pod logs, base prompt, agent rules, cluster rules, path override, default model, MCP config, subagents, auto-compact window, idle compaction, prompt shortcuts, whether the built-in ones stay during a chat
     base-prompt.ts         # default base prompt of the chats, and the text added to the system prompt (renderer-free)
     ask-claude.ts          # questions, context sources and the prompt of the "Ask Claude" dialog (renderer-free)
     prompt-shortcuts.ts    # built-in quick-prompt chips + parser for the promptShortcuts preference (renderer-free)

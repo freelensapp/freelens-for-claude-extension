@@ -74,7 +74,7 @@ You can also build and pack the extension yourself — see
    extension at the binary with the **Claude Code executable path**
    preference, then reopen the page.
 4. Send your first message — either a quick-prompt chip (for example
-   "Cluster health") or free text.
+   "Check cluster health") or free text.
 5. From any resource list you can also open the menu of a Pod, Deployment,
    DaemonSet, StatefulSet, Service, Node, or Event and choose **Ask
    Claude** (see below).
@@ -260,8 +260,10 @@ process; a problem Freelens went on from stays in the card as a warning.
 - `/` autocomplete over your Claude Code commands, with local command output
   shown in the transcript. `/clear` maps to starting a new chat. The same
   commands are also listed in the **[/]** menu.
-- Quick-prompt chips above the input: built-in shortcuts plus any you define
-  in preferences. They appear while the input is empty.
+- Quick-prompt chips above the input. A click puts the prompt into the input,
+  where you can read or change it before you send it. The built-in ones ask
+  about the whole cluster; you can add your own in preferences, or have the
+  built-in ones show only until the first message of a chat.
 
 ### Cluster analyzer subagent
 
@@ -297,6 +299,7 @@ where noted, changes apply to the next new chat.
 | Compact idle conversations               | on                                                                         | Compact a long conversation left idle for about an hour; at once        |
 | Idle compaction threshold                | 200000                                                                     | Context size, in tokens, it starts from (at least 50000); at once       |
 | Prompt shortcuts                         | `[]`                                                                       | JSON array of `{ "title", "prompt" }` rendered as quick-prompt chips    |
+| Keep built-in shortcuts during a chat    | on                                                                         | Turned off, they show only until its first message; at once             |
 | Change the base prompt                   | off                                                                        | Show the base prompt, which explains the tools, and use your own text   |
 
 The **Auto-compact window** is capped at the context window of the model. The

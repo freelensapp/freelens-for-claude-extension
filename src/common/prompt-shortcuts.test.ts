@@ -36,11 +36,13 @@ describe("parsePromptShortcuts", () => {
     expect(parsePromptShortcuts(json)).toEqual([{ title: "T", prompt: "P" }]);
   });
 
-  it("exposes the three built-in shortcuts", () => {
+  it("exposes the built-in shortcuts", () => {
     expect(BUILTIN_PROMPT_SHORTCUTS.map((shortcut) => shortcut.title)).toEqual([
-      "Cluster health",
-      "Failing pods",
-      "Recent warnings",
+      "Check cluster health",
+      "Why are pods failing?",
+      "What changed recently?",
+      "Review capacity",
+      "Review security",
     ]);
   });
 });

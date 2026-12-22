@@ -68,6 +68,8 @@ export interface PreferencesStoreModel {
   idleCompactionTokens: number;
   /** JSON array of { "title", "prompt" } rendered as quick-prompt chips above the input. */
   promptShortcuts: string;
+  /** Whether the built-in chips stay after the first message of a chat. */
+  keepBuiltinShortcuts: boolean;
 }
 
 /**
@@ -92,6 +94,7 @@ export interface PreferencesState {
   readonly idleCompactionEnabled: boolean;
   readonly idleCompactionTokens: number;
   readonly promptShortcuts: string;
+  readonly keepBuiltinShortcuts: boolean;
 }
 
 /** Default MCP configuration: an empty Claude-Desktop-style `mcpServers` object. */
@@ -114,6 +117,7 @@ const defaults: PreferencesStoreModel = {
   idleCompactionEnabled: true,
   idleCompactionTokens: DEFAULT_IDLE_COMPACTION_TOKENS,
   promptShortcuts: "[]",
+  keepBuiltinShortcuts: true,
 };
 
 export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesStoreModel> implements PreferencesState {
@@ -133,6 +137,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
   idleCompactionEnabled = defaults.idleCompactionEnabled;
   idleCompactionTokens = defaults.idleCompactionTokens;
   promptShortcuts = defaults.promptShortcuts;
+  keepBuiltinShortcuts = defaults.keepBuiltinShortcuts;
 
   constructor() {
     super({
@@ -159,6 +164,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       idleCompactionEnabled: observable,
       idleCompactionTokens: observable,
       promptShortcuts: observable,
+      keepBuiltinShortcuts: observable,
     });
   }
 
@@ -187,6 +193,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       model.idleCompactionTokens ?? defaults.idleCompactionTokens,
     );
     this.promptShortcuts = model.promptShortcuts ?? defaults.promptShortcuts;
+    this.keepBuiltinShortcuts = model.keepBuiltinShortcuts ?? defaults.keepBuiltinShortcuts;
   }
 
   toJSON(): PreferencesStoreModel {
@@ -207,6 +214,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       idleCompactionEnabled: this.idleCompactionEnabled,
       idleCompactionTokens: this.idleCompactionTokens,
       promptShortcuts: this.promptShortcuts,
+      keepBuiltinShortcuts: this.keepBuiltinShortcuts,
     };
   }
 }
