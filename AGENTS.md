@@ -184,8 +184,10 @@ src/
       pending-prompt.ts    # module-scoped handoff between the "Ask Claude" dialog and the chat page
     components/
       chat-page.tsx        # page (observer of BridgeStore): onboarding gate or chat view
-      chat-view.tsx        # observer of PreferencesStore: transcript + input + status strip (context donut / token counter, model + effort badges, mode selector, model catalog fetched again while missing, retry, Stopped line, slash popup, shortcut chips, reasoning fold, nested tool cards, command menu)
-      context-donut.tsx    # composer status-strip ring showing context-window usage %; tooltip = token counts, click opens the details modal
+      chat-view.tsx        # observer of PreferencesStore: transcript + input + status strip (context donut / token counter, limits donut, model + effort badges, mode selector, model catalog fetched again while missing, retry, Stopped line, slash popup, shortcut chips, reasoning fold, nested tool cards, command menu)
+      donut.tsx            # button of the composer status strip: one ring or more, and a label
+      context-donut.tsx    # context-window usage %, click opens the details modal
+      limits-donut.tsx     # limits of the plan: 7-day ring outside, 5-hour ring inside; click opens the usage modal
       context-dialog.tsx   # Context usage modal (/context): model, occupancy bar, per-category token breakdown
       context-colors.ts    # categoryColor: color of a context category (SDK color, name palette, per-index fallback)
       model-dialog.tsx     # "Switch model" modal: Default row, live model catalog, custom model id

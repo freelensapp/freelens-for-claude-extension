@@ -19,6 +19,7 @@ import {
   type ModelChoice,
   type PermissionBehavior,
   type PermissionMode,
+  type PlanLimits,
   type SessionErrorKind,
   type SessionEvent,
   sessionEvent,
@@ -42,13 +43,14 @@ import { parseUserMcpConfig } from "./mcp-config";
 import { PermissionBroker, type ResolveResult } from "./permission-broker";
 import { isPersistedToolProgress, PreparationProgress } from "./preparation-progress";
 import { buildAgents } from "./subagents";
-import { buildUsageResponse } from "./usage";
+import { buildPlanLimits, buildUsageResponse } from "./usage";
 import { readUserSettings } from "./user-settings";
 
 import type {
   McpServerConfig,
   ModelInfo,
   Query,
+  SDKControlGetUsageResponse,
   SDKMessage,
   SDKUserMessage,
   Settings,
@@ -195,6 +197,12 @@ function summarizeToolResult(content: unknown): string {
 }
 
 /** One live Claude Code conversation, bound to a single cluster. */
+/** The limits of the Claude plan, kept once for all the chats, as they use the same account. */
+interface SharedLimits {
+  latest(): SessionEvent | undefined;
+  publish(limits: PlanLimits): void;
+}
+
 class ClusterSession {
   private readonly transcript: SessionEvent[] = [];
   private readonly subscribers = new Set<SessionListener>();
@@ -265,6 +273,7 @@ class ClusterSession {
     baseDir: string,
     private readonly store: ChatSessionState,
     private readonly preferences: PreferencesState,
+    private readonly limits: SharedLimits,
   ) {
     this.dir = clusterDir(baseDir, clusterId);
     this.transcriptFile = transcriptPath(baseDir, clusterId);
@@ -318,6 +327,8 @@ class ClusterSession {
     // or set in-memory since) so a reconnecting page shows it immediately,
     // without waiting for a turn.
     if (this.lastContextEvent) listener(this.lastContextEvent);
+    const limits = this.limits.latest();
+    if (limits) listener(limits);
     // The calls whose kubectl is still being prepared show how far it got.
     for (const event of this.preparations.current()) listener(event);
     return () => {
@@ -403,6 +414,11 @@ class ClusterSession {
   /** Resolve a pending approval; reports whether it was found or already settled. */
   resolvePermission(requestId: string, behavior: PermissionBehavior): ResolveResult {
     return this.broker.resolve(requestId, behavior);
+  }
+
+  /** Tell the chat the limits of the plan, whichever session read them. */
+  showLimits(event: SessionEvent): void {
+    this.emit(event);
   }
 
   private emit(event: SessionEvent): void {
@@ -562,6 +578,7 @@ class ClusterSession {
     }
 
     void this.consume();
+    void this.refreshLimits();
     return true;
   }
 
@@ -966,6 +983,7 @@ class ClusterSession {
         void this.refreshContext().then((totalTokens) => {
           if (idleCompaction?.done) this.idleCompactedTo = totalTokens;
         });
+        void this.refreshLimits();
         // After an idle compaction there is nothing more to compact until the next turn.
         if (!idleCompaction) this.idleTimer.schedule();
         break;
@@ -1090,6 +1108,27 @@ class ClusterSession {
   }
 
   /**
+   * Read the limits of the plan again and show them in every chat. No token
+   * cost, and best-effort as {@link refreshContext}.
+   */
+  private async refreshLimits(): Promise<void> {
+    const handle = this.queryHandle;
+    const usageMethod = handle?.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET;
+    if (typeof usageMethod !== "function") return;
+    try {
+      // The behaviors are for the dialog only, and take a scan of the local transcripts.
+      this.publishLimits(await usageMethod.call(handle, { skipBehaviors: true }));
+    } catch {
+      // Best-effort; keep the last known limits.
+    }
+  }
+
+  private publishLimits(usage: SDKControlGetUsageResponse | undefined): void {
+    const limits = usage && buildPlanLimits(usage);
+    if (limits) this.limits.publish(limits);
+  }
+
+  /**
    * The data behind `/usage`: account info plus claude.ai plan rate-limit
    * windows and the local "what's contributing" breakdown. Initializes the
    * session so the SDK control channel exists, but never pushes a turn (no
@@ -1106,6 +1145,7 @@ class ClusterSession {
         typeof handle.accountInfo === "function" ? handle.accountInfo().catch(() => undefined) : undefined,
         typeof usageMethod === "function" ? usageMethod.call(handle).catch(() => undefined) : undefined,
       ]);
+      this.publishLimits(usage);
       return buildUsageResponse(account, usage);
     } catch (error) {
       return { ...empty, error: error instanceof Error ? error.message : String(error) };
@@ -1151,6 +1191,15 @@ class ClusterSession {
 export class SessionManager {
   private readonly sessions = new Map<string, ClusterSession>();
   private readonly stopYoloReaction: () => void;
+  private lastLimits?: SessionEvent;
+  private readonly limits: SharedLimits = {
+    latest: () => this.lastLimits,
+    publish: (limits) => {
+      const event = sessionEvent("limits", limits);
+      this.lastLimits = event;
+      for (const session of this.sessions.values()) session.showLimits(event);
+    },
+  };
 
   constructor(
     private readonly resolveClaudeCodePath: () => string | undefined,
@@ -1176,7 +1225,14 @@ export class SessionManager {
   private getOrCreate(clusterId: string): ClusterSession {
     let session = this.sessions.get(clusterId);
     if (!session) {
-      session = new ClusterSession(clusterId, this.resolveClaudeCodePath, this.baseDir, this.store, this.preferences);
+      session = new ClusterSession(
+        clusterId,
+        this.resolveClaudeCodePath,
+        this.baseDir,
+        this.store,
+        this.preferences,
+        this.limits,
+      );
       this.sessions.set(clusterId, session);
     }
     return session;
