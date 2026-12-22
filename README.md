@@ -20,7 +20,7 @@ permission-gated Kubernetes tools, never through an unrestricted shell.
 - Follow a chat and answer its approvals from your phone, with
   [Remote Control](#remote-control).
 
-[Video Demo](https://github.com/user-attachments/assets/77e4804d-6b3d-4911-b7af-66820be96ec8)
+[Video Demo](https://github.com/user-attachments/assets/c34d09ea-a2f9-40ae-a75c-20a3453cda7d)
 
 Unlike
 [freelens-ai-extension](https://github.com/freelensapp/freelens-ai-extension),
