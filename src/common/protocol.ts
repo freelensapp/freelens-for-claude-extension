@@ -175,7 +175,7 @@ export function isEffortLevel(value: unknown): value is EffortLevel {
   return typeof value === "string" && (EFFORT_LEVELS as readonly string[]).includes(value);
 }
 
-/** Body of `POST /clusters/:id/effort`. `null` restores the Claude Code default ("high"). */
+/** Body of `POST /clusters/:id/effort`. `null` goes back to the user's Claude Code settings, else to the model's default. */
 export interface SetEffortRequest {
   effort: EffortLevel | null;
 }
@@ -394,8 +394,10 @@ export interface SessionEventMap {
     model?: string;
     /** The model id the SDK `init` message resolved to (for the Default label). */
     resolvedModel?: string;
-    /** Selected reasoning-effort level; absent means the Claude Code default ("high"). */
+    /** Selected reasoning-effort level; absent means that of the user's Claude Code settings, else the model's default. */
     effort?: EffortLevel;
+    /** The level Claude Code applies to the next turn; `null` when it sends none, absent until it is known. */
+    appliedEffort?: EffortLevel | null;
     /** Slash commands offered by Claude Code, from the SDK `init` message. */
     slashCommands?: string[];
     /** External MCP servers (never the built-in `freelens-kube`) and their status. */

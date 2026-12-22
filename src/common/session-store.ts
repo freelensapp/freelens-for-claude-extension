@@ -36,7 +36,7 @@ export interface ChatSessionEntry {
   permissionMode: PersistedPermissionMode;
   /** The selected model alias; absent means the Claude Code default. */
   model?: string;
-  /** The selected reasoning-effort level; absent means the Claude Code default ("high"). */
+  /** The selected reasoning-effort level; absent when none is selected. */
   effort?: EffortLevel;
   /** ISO timestamp of the last write. */
   updatedAt: string;

@@ -61,7 +61,17 @@ const sdk = vi.hoisted(() => {
 
     async interrupt(): Promise<void> {}
     async return(): Promise<void> {}
-    setModel(): void {}
+    /** As in Claude Code: a level that is set stays for every model, and `null` is the default of the model. */
+    applied = { model: "claude-opus-5-6", effort: "medium" };
+    async setModel(model?: string): Promise<void> {
+      this.applied.model = model ?? "claude-opus-5-6";
+    }
+    async applyFlagSettings(settings: { effortLevel: string | null }): Promise<void> {
+      this.applied.effort = settings.effortLevel ?? "medium";
+    }
+    async getSettings(): Promise<unknown> {
+      return { applied: { ...this.applied } };
+    }
     /** The modes asked for; each is reported in the stream, as Claude Code does. */
     modes: string[] = [];
     async setPermissionMode(mode: string): Promise<void> {
@@ -276,6 +286,48 @@ describe("limits of the plan", () => {
     q.emit({ type: "result", subtype: "success" });
     await flush();
     expect(shown.a).toEqual([41]);
+  });
+});
+
+describe("effort", () => {
+  const lastMeta = (events: SessionEvent[]) => {
+    const event = events.findLast((entry) => entry.type === "session_meta");
+    return event?.type === "session_meta"
+      ? { effort: event.data.effort, applied: event.data.appliedEffort }
+      : undefined;
+  };
+
+  it("shows the level that Claude Code applies, also after a remote client changed it", async () => {
+    const manager = makeManager();
+    const events: SessionEvent[] = [];
+    manager.subscribe("e", (event) => events.push(event));
+    await manager.sendMessage("e", "go");
+    await flush();
+    expect(lastMeta(events)).toEqual({ effort: undefined, applied: "medium" });
+    const q = sdk.queries[0] as any;
+    q.applied.effort = "low";
+    q.emit({ type: "result", subtype: "success" });
+    await flush();
+    expect(lastMeta(events)).toEqual({ effort: undefined, applied: "low" });
+  });
+
+  it("goes back to the level of the user's settings for the model, and not to the default of the model", async () => {
+    const saved = { effortLevel: "low", modelSettings: { "claude-opus-5-6": { effortLevel: "high" } } };
+    writeFileSync(join(configDir, "settings.json"), JSON.stringify(saved));
+    const manager = makeManager();
+    const events: SessionEvent[] = [];
+    manager.subscribe("e", (event) => events.push(event));
+    await manager.sendMessage("e", "go");
+    expect(sdk.queries[0]?.options.settings).toMatchObject(saved);
+    manager.setEffort("e", "max");
+    await flush();
+    expect(lastMeta(events)).toEqual({ effort: "max", applied: "max" });
+    manager.setEffort("e", undefined);
+    await flush();
+    expect(lastMeta(events)).toEqual({ effort: undefined, applied: "high" });
+    manager.setModel("e", "claude-haiku-5-5");
+    await flush();
+    expect(lastMeta(events)).toEqual({ effort: undefined, applied: "low" });
   });
 });
 

@@ -18,6 +18,7 @@ import {
   type ClusterUsageResponse,
   type EffortLevel,
   EXIT_PLAN_MODE_TOOL,
+  isEffortLevel,
   type ModelChoice,
   type NamespaceView,
   type PermissionBehavior,
@@ -59,7 +60,7 @@ import {
 } from "./remote-control";
 import { buildAgents } from "./subagents";
 import { buildPlanLimits, buildUsageResponse } from "./usage";
-import { readUserSettings } from "./user-settings";
+import { type EffortSettings, effortOf, readUserSettings } from "./user-settings";
 
 import type {
   HookInput,
@@ -246,6 +247,16 @@ interface SharedLimits {
   publish(limits: PlanLimits): void;
 }
 
+/** The method is in the SDK, but not in its types yet. */
+interface SettingsQuery {
+  getSettings?: () => Promise<{ applied?: { model?: string; effort?: unknown } } | undefined>;
+}
+
+/** The model and the effort level that Claude Code applies to the next turn. */
+async function appliedSettings(handle: Query): Promise<{ model?: string; effort?: unknown } | undefined> {
+  return (await (handle as unknown as SettingsQuery).getSettings?.())?.applied;
+}
+
 class ClusterSession {
   private readonly transcript: SessionEvent[] = [];
   private readonly subscribers = new Set<SessionListener>();
@@ -289,8 +300,12 @@ class ClusterSession {
   private userSettingsModel?: string;
   /** The model id the SDK `init` message reported (for the Default label). */
   private resolvedModel?: string;
-  /** The selected reasoning-effort level; `undefined` means the Claude Code default ("high"). */
+  /** The selected reasoning-effort level; `undefined` means that of the user's settings file, else the model's default. */
   private selectedEffort?: EffortLevel;
+  /** The effort levels of the user's Claude Code settings file at the last session start, used when none is selected. */
+  private userEffort: EffortSettings = {};
+  /** The level that Claude Code applies, which a remote client can change too; `null` when it sends none. */
+  private appliedEffort?: EffortLevel | null;
   /** External MCP servers (never the built-in one) reported by the SDK `init` message. */
   private externalMcpServers?: { name: string; status: string }[];
   /** Slash commands offered by Claude Code, reported by the SDK `init` message. */
@@ -406,6 +421,7 @@ class ClusterSession {
       model: this.selectedModel,
       resolvedModel: this.resolvedModel,
       effort: this.selectedEffort,
+      appliedEffort: this.appliedEffort,
       ...(this.slashCommands ? { slashCommands: this.slashCommands } : {}),
       ...(this.externalMcpServers ? { mcpServers: this.externalMcpServers } : {}),
     });
@@ -468,19 +484,23 @@ class ClusterSession {
     this.store.writeModel(this.clusterId, model);
     // Every model has a cache of its own.
     this.idleTimer.cacheLost();
-    if (this.queryHandle) {
-      try {
-        void this.queryHandle.setModel(model ?? this.userSettingsModel);
-      } catch (error) {
-        this.emit(
-          sessionEvent("error", {
-            message: `Could not switch the model on the live session: ${error instanceof Error ? error.message : String(error)}`,
-            kind: "other",
-          }),
-        );
-      }
-    }
     this.emit(this.sessionMetaEvent());
+    void this.applyModel();
+  }
+
+  private async applyModel(): Promise<void> {
+    try {
+      await this.queryHandle?.setModel(this.selectedModel ?? this.userSettingsModel);
+    } catch (error) {
+      this.emit(
+        sessionEvent("error", {
+          message: `Could not switch the model on the live session: ${error instanceof Error ? error.message : String(error)}`,
+          kind: "other",
+        }),
+      );
+    }
+    // The settings file can have another level for this model.
+    await this.applyEffort();
   }
 
   /**
@@ -492,21 +512,48 @@ class ClusterSession {
   setEffort(effort: EffortLevel | undefined): void {
     this.selectedEffort = effort;
     this.store.writeEffort(this.clusterId, effort);
+    if (effort) this.appliedEffort = effort;
     // On most models every effort level has a cache of its own too.
     this.idleTimer.cacheLost();
-    if (this.queryHandle) {
-      try {
-        void this.queryHandle.applyFlagSettings({ effortLevel: effort ?? null });
-      } catch (error) {
-        this.emit(
-          sessionEvent("error", {
-            message: `Could not switch the effort level on the live session: ${error instanceof Error ? error.message : String(error)}`,
-            kind: "other",
-          }),
-        );
-      }
-    }
     this.emit(this.sessionMetaEvent());
+    void this.applyEffort();
+  }
+
+  /**
+   * Bring the live session to the selected level. Without one it gets that of
+   * the user's settings file by name, as `null` goes to the model's default
+   * whatever the settings of the session say.
+   */
+  private async applyEffort(): Promise<void> {
+    const handle = this.queryHandle;
+    if (!handle) return;
+    try {
+      const model = (await appliedSettings(handle))?.model;
+      await handle.applyFlagSettings({ effortLevel: this.selectedEffort ?? effortOf(this.userEffort, model) ?? null });
+    } catch (error) {
+      this.emit(
+        sessionEvent("error", {
+          message: `Could not switch the effort level on the live session: ${error instanceof Error ? error.message : String(error)}`,
+          kind: "other",
+        }),
+      );
+    }
+    await this.refreshEffort();
+  }
+
+  /** Ask Claude Code which level it applies and show it. No token cost; a failure leaves the last known one. */
+  private async refreshEffort(): Promise<void> {
+    const handle = this.queryHandle;
+    if (!handle) return;
+    try {
+      const effort = (await appliedSettings(handle))?.effort;
+      const known = effort === null || isEffortLevel(effort);
+      if (!known || handle !== this.queryHandle || effort === this.appliedEffort) return;
+      this.appliedEffort = effort;
+      this.emit(this.sessionMetaEvent());
+    } catch {
+      // Best-effort; keep the last known level.
+    }
   }
 
   /** Resolve a pending approval; reports whether it was found or already settled. */
@@ -698,10 +745,12 @@ class ClusterSession {
     const allowedTools = subagentsEnabled ? [...AUTO_ALLOWED_TOOL_NAMES, "Agent"] : AUTO_ALLOWED_TOOL_NAMES;
     const userSettings = readUserSettings();
     this.userSettingsModel = userSettings.model;
+    this.userEffort = userSettings.effort;
     const { autoCompactWindow, basePromptEnabled, basePrompt, customAgentRules } = this.preferences;
     const mcpServers = this.buildMcpServers(client);
     const settings: Settings = {
       ...userSettings.settings,
+      ...userSettings.effort,
       ...approvalGuard(Object.keys(mcpServers).filter((name) => name !== MCP_SERVER_NAME)),
       ...(autoCompactWindow > 0 ? { autoCompactWindow } : {}),
     };
@@ -766,6 +815,7 @@ class ClusterSession {
       },
     });
     this.syncClaudeMode();
+    void this.refreshEffort();
   }
 
   /** Give Claude the namespace filter with a prompt when it changed since Claude was last told. */
@@ -1191,6 +1241,7 @@ class ClusterSession {
           if (idleCompaction?.done) this.idleCompactedTo = totalTokens;
         });
         void this.refreshLimits();
+        void this.refreshEffort();
         // After an idle compaction there is nothing more to compact until the next turn.
         if (!idleCompaction) this.idleTimer.schedule();
         break;

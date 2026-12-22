@@ -30,9 +30,11 @@ const EFFORT_DESCRIPTIONS: Record<EffortLevel, string> = {
 };
 
 interface EffortDialogProps {
-  /** The currently selected explicit effort level, if any; unset means "Default" ("high"). */
+  /** The currently selected explicit effort level, if any; unset means "Default". */
   current?: EffortLevel;
-  /** Chosen an effort level; `null` restores the Claude Code default ("high"). */
+  /** The level that Claude Code applies, once it is known. */
+  applied?: EffortLevel | null;
+  /** Chosen an effort level; `null` goes back to the default. */
   onSelect: (value: EffortLevel | null) => void;
   onClose: () => void;
 }
@@ -69,10 +71,10 @@ function EffortRow({ label, description, active, onClick }: EffortRowProps) {
 
 /**
  * The "Effort" modal opened from the command menu ("/" widget). Lists the
- * "Default" choice ("high") plus every reasoning-effort level, with the
+ * "Default" choice plus every reasoning-effort level, with the
  * active selection checked. Picking a row applies it and closes the dialog.
  */
-export function EffortDialog({ current, onSelect, onClose }: EffortDialogProps) {
+export function EffortDialog({ current, applied, onSelect, onClose }: EffortDialogProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -95,8 +97,8 @@ export function EffortDialog({ current, onSelect, onClose }: EffortDialogProps) 
         </div>
         <div className={styles.list} role="listbox" aria-label="Effort levels">
           <EffortRow
-            label={`Default (${EFFORT_TITLES.high})`}
-            description={EFFORT_DESCRIPTIONS.high}
+            label={!current && applied ? `Default (${EFFORT_TITLES[applied]})` : "Default"}
+            description="From your Claude Code settings or the model"
             active={!current}
             onClick={() => choose(null)}
           />

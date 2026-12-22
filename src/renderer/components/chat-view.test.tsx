@@ -209,13 +209,13 @@ describe("ChatView", () => {
     // The catalog has not answered yet, and the badges are there already.
     expect(shown()).toEqual([
       ["Default", "Model: default"],
-      ["High", "Effort: High (default)"],
+      ["Default", "Effort: Default (none selected)"],
     ]);
 
     await act(async () => {});
     expect(shown()[0]).toEqual(["Opus 5.6", "Model: claude-opus-5-6 (default)"]);
 
-    const meta = (data: { model?: string; effort?: "xhigh" }) =>
+    const meta = (data: { model?: string; effort?: "xhigh"; appliedEffort?: "medium" | "high" | null }) =>
       act(async () =>
         onEvent?.({
           type: "session_meta",
@@ -227,6 +227,12 @@ describe("ChatView", () => {
       ["Haiku 5.5", "Model: claude-haiku-5-5"],
       ["Extra High", "Effort: Extra High"],
     ]);
+    await meta({ appliedEffort: "medium" });
+    expect(shown()[1]).toEqual(["Medium", "Effort: Medium (none selected)"]);
+    await meta({ effort: "xhigh", appliedEffort: "high" });
+    expect(shown()[1]).toEqual(["High", "Effort: High (Extra High selected)"]);
+    await meta({ appliedEffort: null });
+    expect(shown()[1]).toEqual(["No effort", "Effort: No effort (none selected)"]);
     await meta({ model: "claude-custom-1" });
     expect(shown()[0]).toEqual(["claude-custom-1", "Model: claude-custom-1"]);
 

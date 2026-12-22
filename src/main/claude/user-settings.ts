@@ -14,12 +14,14 @@
 // the default of a chat that has no model selected. The file is read at every
 // session start, so a change applies to the next session; a missing file is
 // normal, and an unreadable or invalid one is skipped with a warning that
-// never includes its contents, which can carry tokens and keys.
+// never includes its contents, which can carry tokens and keys. Its effort
+// levels are taken as well, for a chat that has none selected.
 
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Common } from "@freelensapp/extensions";
+import { type EffortLevel, isEffortLevel } from "../../common/protocol";
 
 import type { Settings } from "@anthropic-ai/claude-agent-sdk";
 
@@ -35,6 +37,12 @@ const HELPER_KEYS = [
 /** The keys of the user settings file that select the provider and authenticate to it. */
 export type ProviderSettings = Pick<Settings, "env" | "modelOverrides" | (typeof HELPER_KEYS)[number]>;
 
+/** The effort levels of the user settings file: the general one, and those that `/effort` saves by model. */
+export interface EffortSettings {
+  effortLevel?: Exclude<EffortLevel, "max">;
+  modelSettings?: Record<string, { effortLevel: Exclude<EffortLevel, "max"> }>;
+}
+
 /** What a session takes from the user settings file of Claude Code. */
 export interface UserClaudeSettings {
   /** The keys passed to the SDK's `settings` option; empty when the file has none. */
@@ -45,6 +53,8 @@ export interface UserClaudeSettings {
    * third-party provider can need a model id of its own.
    */
   model?: string;
+  /** The effort of a session whose chat has none selected; a part of the SDK's `settings` too. */
+  effort: EffortSettings;
 }
 
 /** The configuration directory of Claude Code: `$CLAUDE_CONFIG_DIR`, else `~/.claude`. */
@@ -83,14 +93,47 @@ function pickStringRecord(value: unknown): Record<string, string> | undefined {
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
+/** Whether a value is a level that a settings file can have; `max` is for a session only. */
+function isSavedEffort(value: unknown): value is Exclude<EffortLevel, "max"> {
+  return isEffortLevel(value) && value !== "max";
+}
+
+/** The effort levels, without the other settings that a model can have. */
+function pickEffort(raw: Record<string, unknown>): EffortSettings {
+  const effort: EffortSettings = {};
+  if (isSavedEffort(raw.effortLevel)) effort.effortLevel = raw.effortLevel;
+  if (isRecord(raw.modelSettings)) {
+    const models: EffortSettings["modelSettings"] = {};
+    for (const [model, value] of Object.entries(raw.modelSettings)) {
+      if (isRecord(value) && isSavedEffort(value.effortLevel)) models[model] = { effortLevel: value.effortLevel };
+    }
+    if (Object.keys(models).length > 0) effort.modelSettings = models;
+  }
+  return effort;
+}
+
 /**
- * Take the provider and authentication keys and the model from the parsed
- * settings file. Every other key is dropped, and so is one of these with the
- * wrong type.
+ * The level that the settings give a model. A key of `modelSettings` is the
+ * canonical name of the model, which can have a date, `[1m]` or the parts of a
+ * provider around it; `claude-opus-5` is not a name of `claude-opus-5-6`.
+ */
+export function effortOf(effort: EffortSettings, model: string | undefined): EffortLevel | undefined {
+  const names = Object.keys(effort.modelSettings ?? {}).filter((name) => {
+    const at = model?.indexOf(name) ?? -1;
+    return at >= 0 && !/^-\d{1,2}(?!\d)/.test(model?.slice(at + name.length) ?? "");
+  });
+  const name = names.sort((a, b) => b.length - a.length)[0];
+  return (name && effort.modelSettings?.[name]?.effortLevel) || effort.effortLevel;
+}
+
+/**
+ * Take the provider and authentication keys, the model and the effort levels
+ * from the parsed settings file. Every other key is dropped, and so is one of
+ * these with the wrong type.
  */
 export function pickUserSettings(raw: unknown): UserClaudeSettings {
   const settings: ProviderSettings = {};
-  if (!isRecord(raw)) return { settings };
+  if (!isRecord(raw)) return { settings, effort: {} };
 
   const env = pickEnv(raw.env);
   if (env) settings.env = env;
@@ -101,7 +144,8 @@ export function pickUserSettings(raw: unknown): UserClaudeSettings {
     if (typeof value === "string" && value.trim()) settings[key] = value;
   }
   const model = typeof raw.model === "string" ? raw.model.trim() : "";
-  return model ? { settings, model } : { settings };
+  const effort = pickEffort(raw);
+  return model ? { settings, model, effort } : { settings, effort };
 }
 
 /**
@@ -119,7 +163,7 @@ export function readUserSettings(path: string = userSettingsPath()): UserClaudeS
     if (code !== "ENOENT") {
       Common.logger.warn(`[for-claude] could not read ${path} (${code ?? "unknown error"}), going on without it`);
     }
-    return { settings: {} };
+    return { settings: {}, effort: {} };
   }
 
   let parsed: unknown;
@@ -128,11 +172,11 @@ export function readUserSettings(path: string = userSettingsPath()): UserClaudeS
   } catch {
     // The parser's message quotes the text around the error, which can be a token.
     Common.logger.warn(`[for-claude] ${path} is not valid JSON, going on without it`);
-    return { settings: {} };
+    return { settings: {}, effort: {} };
   }
   if (!isRecord(parsed)) {
     Common.logger.warn(`[for-claude] ${path} is not a JSON object, going on without it`);
-    return { settings: {} };
+    return { settings: {}, effort: {} };
   }
   return pickUserSettings(parsed);
 }
