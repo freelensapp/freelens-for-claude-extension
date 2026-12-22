@@ -8,7 +8,9 @@ import {
   DEFAULT_IDLE_COMPACTION_TOKENS,
   DEFAULT_MCP_CONFIGURATION,
   DEFAULT_POD_LOGS_TAIL_LINES,
+  MIN_AUTO_COMPACT_WINDOW,
   MIN_IDLE_COMPACTION_TOKENS,
+  normalizeAutoCompactWindow,
   normalizeIdleCompactionTokens,
   PreferencesStore,
 } from "./preferences-store";
@@ -25,6 +27,7 @@ describe("PreferencesStore", () => {
     expect(store.mcpConfiguration).toBe(DEFAULT_MCP_CONFIGURATION);
     expect(store.subagentsEnabled).toBe(true);
     expect(store.yoloModeEnabled).toBe(false);
+    expect(store.autoCompactWindow).toBe(0);
     expect(store.idleCompactionEnabled).toBe(true);
     expect(store.idleCompactionTokens).toBe(DEFAULT_IDLE_COMPACTION_TOKENS);
     expect(store.promptShortcuts).toBe("[]");
@@ -41,6 +44,7 @@ describe("PreferencesStore", () => {
     store.mcpConfiguration = '{ "mcpServers": { "x": { "command": "foo" } } }';
     store.subagentsEnabled = false;
     store.yoloModeEnabled = true;
+    store.autoCompactWindow = 300_000;
     store.idleCompactionEnabled = false;
     store.idleCompactionTokens = 120_000;
     store.promptShortcuts = '[{ "title": "Nodes", "prompt": "List nodes" }]';
@@ -56,9 +60,16 @@ describe("PreferencesStore", () => {
     expect(restored.mcpConfiguration).toBe('{ "mcpServers": { "x": { "command": "foo" } } }');
     expect(restored.subagentsEnabled).toBe(false);
     expect(restored.yoloModeEnabled).toBe(true);
+    expect(restored.autoCompactWindow).toBe(300_000);
     expect(restored.idleCompactionEnabled).toBe(false);
     expect(restored.idleCompactionTokens).toBe(120_000);
     expect(restored.promptShortcuts).toBe('[{ "title": "Nodes", "prompt": "List nodes" }]');
+  });
+
+  it("keeps the auto-compact window at a size Claude Code takes, or at its own", () => {
+    expect(normalizeAutoCompactWindow(250_000)).toBe(250_000);
+    expect(normalizeAutoCompactWindow(200)).toBe(MIN_AUTO_COMPACT_WINDOW);
+    for (const value of [Number.NaN, 0, -5]) expect(normalizeAutoCompactWindow(value)).toBe(0);
   });
 
   it("keeps the threshold of idle compaction usable", () => {

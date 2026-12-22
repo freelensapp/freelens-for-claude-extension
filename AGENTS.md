@@ -131,7 +131,7 @@ src/
   common/
     bridge-store.ts        # ExtensionStore: bridge port synced main -> renderer (token always empty); IPC channel + BridgeConnection type
     session-store.ts       # ChatSessionStore: per-cluster sessionId + permission mode + model
-    preferences-store.ts   # PreferencesStore: pod logs, agent rules, path override, default model, MCP config, subagents, idle compaction, prompt shortcuts
+    preferences-store.ts   # PreferencesStore: pod logs, agent rules, path override, default model, MCP config, subagents, auto-compact window, idle compaction, prompt shortcuts
     ask-claude.ts          # questions, context sources and the prompt of the "Ask Claude" dialog (renderer-free)
     prompt-shortcuts.ts    # built-in quick-prompt chips + parser for the promptShortcuts preference (renderer-free)
     protocol.ts            # shared request/response and SSE event types (usage, context, compaction, model, retry, thinking, local command output, tool_progress, tool result outcome, turn_stopped, parentCallId, mcp/slash meta); ClusterUsageResponse (/usage dialog data), ClusterContextResponse (/context donut data)
@@ -264,6 +264,12 @@ for the update. Do not fall back to `argv` for an older version. The user's MCP
 servers, whose `env` and `headers` hold tokens too, go over stdin by the SDK's
 default (`mcpServersDelivery`), which needs 2.1.326. Raise the minimum when an
 SDK option needs a newer Claude Code.
+
+The auto-compact window of the preferences goes into the same `settings`.
+Claude Code reads it once, when it starts: `applyFlagSettings` accepts the key
+later and changes nothing, so the preference applies at the next session. It
+also ignores a window below 100000 without a word, which is why
+`normalizeAutoCompactWindow` raises it.
 
 Claude Code compacts an idle conversation by itself only in the terminal, the
 VS Code panel and the desktop app, not in a session of the SDK, so the session

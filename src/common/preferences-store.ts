@@ -14,6 +14,15 @@ import { makeObservable, observable } from "mobx";
 /** Default number of log lines read when the model does not request an amount. */
 export const DEFAULT_POD_LOGS_TAIL_LINES = 1000;
 
+/** The smallest auto-compact window. Claude Code ignores a smaller one without a word. */
+export const MIN_AUTO_COMPACT_WINDOW = 100_000;
+
+/** A window that Claude Code takes, or 0, which stands for its own (`auto`), for anything that is no size. */
+export function normalizeAutoCompactWindow(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return Math.max(MIN_AUTO_COMPACT_WINDOW, Math.round(value));
+}
+
 /** Default context size, in tokens, from which an idle conversation is compacted; the one of Claude Code. */
 export const DEFAULT_IDLE_COMPACTION_TOKENS = 200_000;
 
@@ -45,6 +54,8 @@ export interface PreferencesStoreModel {
   subagentsEnabled: boolean;
   /** Offer the YOLO permission mode, which never asks for an approval, in the chat. */
   yoloModeEnabled: boolean;
+  /** Context size, in tokens, at which Claude Code compacts a conversation; 0 leaves it to Claude Code. */
+  autoCompactWindow: number;
   /** Compact a long conversation left idle, shortly before its prompt cache expires. */
   idleCompactionEnabled: boolean;
   /** Context size, in tokens, from which an idle conversation is compacted. */
@@ -68,6 +79,7 @@ export interface PreferencesState {
   readonly mcpConfiguration: string;
   readonly subagentsEnabled: boolean;
   readonly yoloModeEnabled: boolean;
+  readonly autoCompactWindow: number;
   readonly idleCompactionEnabled: boolean;
   readonly idleCompactionTokens: number;
   readonly promptShortcuts: string;
@@ -86,6 +98,7 @@ const defaults: PreferencesStoreModel = {
   mcpConfiguration: DEFAULT_MCP_CONFIGURATION,
   subagentsEnabled: true,
   yoloModeEnabled: false,
+  autoCompactWindow: 0,
   idleCompactionEnabled: true,
   idleCompactionTokens: DEFAULT_IDLE_COMPACTION_TOKENS,
   promptShortcuts: "[]",
@@ -101,6 +114,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
   mcpConfiguration = defaults.mcpConfiguration;
   subagentsEnabled = defaults.subagentsEnabled;
   yoloModeEnabled = defaults.yoloModeEnabled;
+  autoCompactWindow = defaults.autoCompactWindow;
   idleCompactionEnabled = defaults.idleCompactionEnabled;
   idleCompactionTokens = defaults.idleCompactionTokens;
   promptShortcuts = defaults.promptShortcuts;
@@ -122,6 +136,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       mcpConfiguration: observable,
       subagentsEnabled: observable,
       yoloModeEnabled: observable,
+      autoCompactWindow: observable,
       idleCompactionEnabled: observable,
       idleCompactionTokens: observable,
       promptShortcuts: observable,
@@ -138,6 +153,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
     this.mcpConfiguration = model.mcpConfiguration ?? defaults.mcpConfiguration;
     this.subagentsEnabled = model.subagentsEnabled ?? defaults.subagentsEnabled;
     this.yoloModeEnabled = model.yoloModeEnabled ?? defaults.yoloModeEnabled;
+    this.autoCompactWindow = normalizeAutoCompactWindow(model.autoCompactWindow ?? defaults.autoCompactWindow);
     this.idleCompactionEnabled = model.idleCompactionEnabled ?? defaults.idleCompactionEnabled;
     this.idleCompactionTokens = normalizeIdleCompactionTokens(
       model.idleCompactionTokens ?? defaults.idleCompactionTokens,
@@ -156,6 +172,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       mcpConfiguration: this.mcpConfiguration,
       subagentsEnabled: this.subagentsEnabled,
       yoloModeEnabled: this.yoloModeEnabled,
+      autoCompactWindow: this.autoCompactWindow,
       idleCompactionEnabled: this.idleCompactionEnabled,
       idleCompactionTokens: this.idleCompactionTokens,
       promptShortcuts: this.promptShortcuts,
