@@ -1,0 +1,62 @@
+/**
+ * Copyright (c) Freelens Authors. All rights reserved.
+ * Licensed under MIT License. See LICENSE in root directory for more information.
+ */
+
+import { describe, expect, it } from "vitest";
+import {
+  ASK_TIME_RANGES,
+  type AskTarget,
+  buildAskPrompt,
+  DEFAULT_ASK_TIME_RANGE,
+  presetsFor,
+  sourcesFor,
+} from "./ask-claude";
+
+const pod: AskTarget = { object: { kind: "Pod", namespace: "default", name: "web" } };
+const node: AskTarget = { object: { kind: "Node", name: "worker" } };
+const event: AskTarget = { ...pod, event: { reason: "BackOff", message: "Back-off restarting\nfailed container" } };
+
+const defaults = (target: AskTarget) =>
+  sourcesFor(target)
+    .filter((source) => source.isDefault(target))
+    .map((source) => source.id);
+
+describe("ask-claude", () => {
+  it.each(["Pod", "Deployment", "DaemonSet", "StatefulSet", "Service", "Node"])(
+    "has a question to start with and context to read for a %s",
+    (kind) => {
+      const target = { object: { kind, name: "x" } };
+      expect(presetsFor(target).length).toBeGreaterThan(1);
+      expect(defaults(target)).toContain("manifest");
+    },
+  );
+
+  it("offers what fits the kind", () => {
+    expect(presetsFor(pod).map((preset) => preset.id)).toContain("crash");
+    expect(presetsFor(node).map((preset) => preset.id)).not.toContain("crash");
+    expect(defaults(pod)).toEqual(["manifest", "events", "logs"]);
+    expect(sourcesFor(node).map((source) => source.id)).toEqual(["manifest", "events", "related"]);
+  });
+
+  it("asks about an event with its message quoted, and nothing about its object alone", () => {
+    const presets = presetsFor(event);
+    expect(presets.map((preset) => preset.id)).toEqual(["explain-event", "event-cause"]);
+    expect(presets[0].question(event)).toBe(
+      "Explain this event of `Pod default/web` (BackOff):\n\n> Back-off restarting\n> failed container",
+    );
+  });
+
+  it("names the ticked context, with the time range where it applies", () => {
+    expect(buildAskPrompt(pod, " Why? ", ["logs", "manifest"], ASK_TIME_RANGES[2])).toBe(
+      "Why?\n\nRead these before you answer:\n\n" +
+        "- the manifest and status of `Pod default/web`\n" +
+        "- the logs of `Pod default/web`, and of the previous container where one restarted (last 6 hours)",
+    );
+  });
+
+  it("is the question alone when nothing is ticked, or only what the target does not have", () => {
+    expect(buildAskPrompt(pod, "Why?", [], DEFAULT_ASK_TIME_RANGE)).toBe("Why?");
+    expect(buildAskPrompt(node, "Why?", ["logs"], DEFAULT_ASK_TIME_RANGE)).toBe("Why?");
+  });
+});

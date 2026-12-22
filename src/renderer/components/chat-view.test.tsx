@@ -8,6 +8,7 @@ import { Common } from "@freelensapp/extensions";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PreferencesStore } from "../../common/preferences-store";
+import { pendingPrompt } from "../api/pending-prompt";
 import { ChatView } from "./chat-view";
 
 import type { SessionEvent, ToolOutcome } from "../../common/protocol";
@@ -58,6 +59,44 @@ describe("ChatView", () => {
       preferences.yoloModeEnabled = true;
     });
     expect(screen.getByRole("option", { name: "YOLO" })).toBeTruthy();
+  });
+
+  it("sends a handed-off prompt once the status is known, and leaves it in the composer during a turn", async () => {
+    let handlers: { onOpen?: () => void; onEvent: (event: SessionEvent) => void } | undefined;
+    const sendMessage = vi.fn(async () => {});
+    const client = {
+      ...fakeClient(),
+      sendMessage,
+      streamEvents: vi.fn((_clusterId: string, given: typeof handlers) => {
+        handlers = given;
+        return () => {};
+      }),
+    } as unknown as BridgeClient;
+    const status = (state: "idle" | "working") =>
+      act(async () => handlers?.onEvent({ type: "status", data: { state } } as SessionEvent));
+    const composer = () => screen.getByPlaceholderText<HTMLTextAreaElement>(/^Write a message/);
+
+    pendingPrompt.set("first");
+    render(<ChatView clusterId="cluster-a" client={client} />);
+    await act(async () => handlers?.onOpen?.());
+    expect(sendMessage).not.toHaveBeenCalled();
+    await status("idle");
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith("cluster-a", "first");
+
+    // The chat is open already: the dialog's navigation does not mount it again.
+    await status("working");
+    await act(async () => pendingPrompt.set("second"));
+    expect(composer().value).toBe("second");
+    await act(async () => pendingPrompt.set("third"));
+    expect(composer().value).toBe("second\n\nthird");
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+
+    // A chat that opens during a turn learns of it from the first event.
+    pendingPrompt.set("fourth");
+    await act(async () => handlers?.onOpen?.());
+    await status("working");
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(composer().value).toContain("fourth");
   });
 
   it("shows the model and the effort on badges that open their dialogs", async () => {
