@@ -8,6 +8,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import {
   encodeSseEvent,
   isEffortLevel,
+  isNamespaceView,
   isPermissionMode,
   SSE_HEARTBEAT,
   type StatusResponse,
@@ -262,6 +263,18 @@ export class BridgeServer {
         return;
       }
       sendJson(res, 200, await this.deps.sessionManager.setRemoteControl(remoteId, body.enabled));
+      return;
+    }
+
+    const namespacesId = matchCluster(pathname, "namespaces");
+    if (req.method === "POST" && namespacesId) {
+      const view = await readJsonBody(req);
+      if (!isNamespaceView(view)) {
+        sendJson(res, 400, { error: "Invalid namespaces" });
+        return;
+      }
+      this.deps.sessionManager.setNamespaceView(namespacesId, view);
+      sendJson(res, 200, {});
       return;
     }
 

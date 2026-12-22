@@ -10,6 +10,7 @@ import {
   type ClusterUsageResponse,
   decodeSseFrame,
   type EffortLevel,
+  type NamespaceView,
   type PermissionBehavior,
   type PermissionMode,
   type RemoteControlResponse,
@@ -49,9 +50,14 @@ export class BridgeClient {
     return BridgeStore.getInstanceOrCreate<BridgeStore>();
   }
 
+  /** The port of the bridge main has announced; 0 when there is none. Observable, as the store is. */
+  get port(): number {
+    return this.store.port;
+  }
+
   /** Whether main has announced a listening bridge. */
   get isReady(): boolean {
-    return this.store.port > 0;
+    return this.port > 0;
   }
 
   /**
@@ -182,6 +188,16 @@ export class BridgeClient {
     if (!response.ok) throw new Error(`remote control failed: ${response.status}`);
     const { error } = (await response.json()) as RemoteControlResponse;
     if (error) throw new Error(error);
+  }
+
+  /** Tell main the namespace filter of the cluster, for the tool that describes the app. */
+  async reportNamespaces(clusterId: string, view: NamespaceView): Promise<void> {
+    const response = await this.request(`/clusters/${encodeURIComponent(clusterId)}/namespaces`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(view),
+    });
+    if (!response.ok) throw new Error(`report of the namespaces failed: ${response.status}`);
   }
 
   /** Re-run the last failed turn. Resolves for a 202, rejects for a 409/other. */

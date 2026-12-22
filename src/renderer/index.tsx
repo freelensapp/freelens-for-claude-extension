@@ -13,6 +13,7 @@ import { AskClaudeDialog } from "./components/ask-claude-dialog";
 import { ChatPage } from "./components/chat-page";
 import { ClusterSettings } from "./components/cluster-settings";
 import { createAskClaudeMenuItem } from "./components/menu-entry";
+import { NamespaceReporter } from "./components/namespace-reporter";
 import { PreferencesHint, PreferencesInput } from "./components/preferences";
 import { customResources } from "./custom-resources";
 import { ClaudeIcon } from "./icons/claude-icon";
@@ -99,11 +100,16 @@ export default class ForClaudeRenderer extends Renderer.LensExtension {
     },
   ];
 
-  // The dialog that the "Ask Claude" menu items open.
+  // The dialog that the "Ask Claude" menu items open, and the reports of the namespace filter.
   clusterFrameComponents = [
     {
       id: "freelens-for-claude-ask-dialog",
       Component: () => <AskClaudeDialog navigate={this.navigateToChat} />,
+      shouldRender: computed(() => true),
+    },
+    {
+      id: "freelens-for-claude-namespace-reporter",
+      Component: () => <NamespaceReporter />,
       shouldRender: computed(() => true),
     },
   ];

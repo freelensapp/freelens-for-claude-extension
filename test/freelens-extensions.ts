@@ -9,6 +9,7 @@
 // Only the surface the tests exercise is stubbed here, and only at runtime: the
 // tests are type-checked against the real declaration of the package. Extend it
 // as your tests need more of the host API.
+import { observable } from "mobx";
 import React from "react";
 import { vi } from "vitest";
 
@@ -91,6 +92,13 @@ export const Renderer = {
     MonacoEditor,
     SubTitle,
   },
+  K8sApi: {
+    namespaceStore: observable({
+      allowedNamespaces: [] as string[],
+      contextNamespaces: [] as string[],
+      areAllSelectedImplicitly: true,
+    }),
+  },
   Ipc,
 };
 
@@ -121,6 +129,17 @@ class ExtensionStore<_T> {
 }
 
 export const Common = {
+  App: {
+    appName: "Freelens",
+    version: "2.2.0",
+    isMac: false,
+    isWindows: false,
+    isLinux: true,
+    isFlatpak: false,
+    isSnap: false,
+    issuesTrackerUrl: "https://github.com/freelensapp/freelens/issues",
+    getEnabledExtensions: vi.fn<() => string[]>(() => []),
+  },
   logger: {
     debug: vi.fn(),
     info: vi.fn(),

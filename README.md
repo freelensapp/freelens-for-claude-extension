@@ -192,20 +192,21 @@ Claude acts on the cluster only through these typed tools. Read-only tools
 run automatically; whether the others ask first depends on the permission mode
 (see "Permissions and safety").
 
-| Tool                       | Type      | Purpose                                                                                 |
-| -------------------------- | --------- | --------------------------------------------------------------------------------------- |
-| `freelens_resources`       | read-only | List or get resources of any kind (built-in or CRD), YAML with `managedFields` stripped |
-| `freelens_pod_logs`        | read-only | Fetch a snapshot of a pod's logs, optionally regex-filtered                             |
-| `freelens_warning_events`  | read-only | List Warning-type events, most recent first                                             |
-| `freelens_cluster_version` | read-only | Report the Kubernetes API server version                                                |
-| `freelens_create_resource` | mutating  | Create a resource from a full manifest                                                  |
-| `freelens_update_resource` | mutating  | Replace a resource with a full manifest (backup + diff)                                 |
-| `freelens_patch_resource`  | mutating  | Patch a resource, or scale via the `scale` subresource                                  |
-| `freelens_delete_resource` | mutating  | Delete a resource (normal, force, or finalizer-clearing)                                |
-| `freelens_delete_pod`      | mutating  | Evict or delete a pod (evict, force, or clear finalizers)                               |
-| `freelens_rollout_restart` | mutating  | Roll-restart a Deployment, DaemonSet, or StatefulSet                                    |
-| `freelens_kubectl`         | mutating  | Run `kubectl` against this cluster (argv only, no shell)                                |
-| `freelens_helm`            | mutating  | Run `helm` against this cluster (argv only, no shell)                                   |
+| Tool                       | Type      | Purpose                                                                                   |
+| -------------------------- | --------- | ----------------------------------------------------------------------------------------- |
+| `freelens_resources`       | read-only | List or get resources of any kind (built-in or CRD), YAML with `managedFields` stripped   |
+| `freelens_pod_logs`        | read-only | Fetch a snapshot of a pod's logs, optionally regex-filtered                               |
+| `freelens_warning_events`  | read-only | List Warning-type events, most recent first                                               |
+| `freelens_cluster_version` | read-only | Report the Kubernetes API server version                                                  |
+| `freelens_app_info`        | read-only | Describe Freelens: version, system, enabled extensions, this cluster, selected namespaces |
+| `freelens_create_resource` | mutating  | Create a resource from a full manifest                                                    |
+| `freelens_update_resource` | mutating  | Replace a resource with a full manifest (backup + diff)                                   |
+| `freelens_patch_resource`  | mutating  | Patch a resource, or scale via the `scale` subresource                                    |
+| `freelens_delete_resource` | mutating  | Delete a resource (normal, force, or finalizer-clearing)                                  |
+| `freelens_delete_pod`      | mutating  | Evict or delete a pod (evict, force, or clear finalizers)                                 |
+| `freelens_rollout_restart` | mutating  | Roll-restart a Deployment, DaemonSet, or StatefulSet                                      |
+| `freelens_kubectl`         | mutating  | Run `kubectl` against this cluster (argv only, no shell)                                  |
+| `freelens_helm`            | mutating  | Run `helm` against this cluster (argv only, no shell)                                     |
 
 `freelens_kubectl` and `freelens_helm` receive an argv array only — there is
 no shell — and are always pinned to the current cluster: they run in the

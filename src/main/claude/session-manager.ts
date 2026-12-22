@@ -19,6 +19,7 @@ import {
   type EffortLevel,
   EXIT_PLAN_MODE_TOOL,
   type ModelChoice,
+  type NamespaceView,
   type PermissionBehavior,
   type PermissionMode,
   type PlanLimits,
@@ -64,6 +65,7 @@ import type {
 
 import type { PreferencesState } from "../../common/preferences-store";
 import type { ChatSessionState } from "../../common/session-store";
+import type { AppContext, ExtensionInfo } from "../tools/app-info";
 import type { ApprovalTarget } from "../tools/approval";
 
 /** The read tool that may be gated behind an approval preference. */
@@ -315,6 +317,7 @@ class ClusterSession {
     private readonly store: ChatSessionState,
     private readonly preferences: PreferencesState,
     private readonly limits: SharedLimits,
+    private readonly appContext: () => AppContext,
   ) {
     this.dir = clusterDir(baseDir, clusterId);
     this.transcriptFile = transcriptPath(baseDir, clusterId);
@@ -756,6 +759,7 @@ class ClusterSession {
     const servers: Record<string, McpServerConfig> = {
       [MCP_SERVER_NAME]: createKubeMcpServer(
         client,
+        this.appContext,
         () => this.preferences.podLogsTailLines,
         this.cliRegistry,
         this.preparations,
@@ -1432,6 +1436,7 @@ class ClusterSession {
 
 export class SessionManager {
   private readonly sessions = new Map<string, ClusterSession>();
+  private readonly namespaceViews = new Map<string, NamespaceView>();
   private readonly stopYoloReaction: () => void;
   private lastLimits?: SessionEvent;
   private readonly limits: SharedLimits = {
@@ -1448,6 +1453,7 @@ export class SessionManager {
     private readonly baseDir: string,
     private readonly store: ChatSessionState,
     private readonly preferences: PreferencesState,
+    private readonly extensionInfo: () => ExtensionInfo,
   ) {
     this.stopYoloReaction = reaction(
       () => this.preferences.yoloModeEnabled,
@@ -1474,6 +1480,7 @@ export class SessionManager {
         this.store,
         this.preferences,
         this.limits,
+        () => ({ extension: this.extensionInfo(), namespaces: this.namespaceViews.get(clusterId) }),
       );
       this.sessions.set(clusterId, session);
     }
@@ -1505,6 +1512,11 @@ export class SessionManager {
     if (mode === "yolo" && !this.preferences.yoloModeEnabled) return false;
     this.getOrCreate(clusterId).setPermissionMode(mode);
     return true;
+  }
+
+  /** Keep the namespace filter that the frame of a cluster reported. It comes without a chat, so it starts none. */
+  setNamespaceView(clusterId: string, view: NamespaceView): void {
+    this.namespaceViews.set(clusterId, view);
   }
 
   /** Set the per-cluster model, creating the session state if needed. */

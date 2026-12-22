@@ -455,3 +455,21 @@ export function decodeSseFrame(frame: string): SessionEvent | null {
     return null;
   }
 }
+
+/** The namespace filter of a cluster in Freelens, as its frame reports it to main. */
+export interface NamespaceView {
+  /** The namespaces that the filter offers: those of the settings of the cluster when the user listed them there. */
+  listed: string[];
+  /** The selected ones; empty when all are. */
+  selected: string[];
+}
+
+function isNames(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((name) => typeof name === "string");
+}
+
+export function isNamespaceView(value: unknown): value is NamespaceView {
+  if (!value || typeof value !== "object") return false;
+  const { listed, selected } = value as Record<string, unknown>;
+  return isNames(listed) && isNames(selected);
+}

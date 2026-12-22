@@ -166,6 +166,7 @@ src/
       pod-logs.ts          # freelens_pod_logs tool (previous, timestamps, configurable tail-lines default)
       warning-events.ts    # freelens_warning_events tool
       cluster-version.ts   # freelens_cluster_version tool
+      app-info.ts          # freelens_app_info tool (Common.App, enabled extensions by name, the cluster in the catalog, its namespace filter)
       create-resource.ts   # freelens_create_resource tool
       update-resource.ts   # freelens_update_resource tool (backup + diff)
       patch-resource.ts    # freelens_patch_resource tool (incl. scale subresource)
@@ -197,6 +198,7 @@ src/
       tool-card.tsx        # collapsible tool call/result card; outcome icon (red header for an error, neutral denied/stopped, text fallback for old transcripts); kubectl preparation line of kubectl/helm calls (LineProgress, bytesToUnits)
       permission-dialog.tsx # inline approval card (proposed YAML, backup, diff; Approved / Denied in color, neutral Stopped / Auto-approved)
       code-viewer.tsx      # read-only code block in the host's MonacoEditor, with language label and copy button
+      namespace-reporter.tsx # renders nothing; tells main the namespace filter of the cluster at every change
       menu-entry.tsx       # "Ask Claude" kube object menu item, generic over the host's model class; opens the dialog
       ask-claude-dialog.tsx # "Ask Claude" dialog in the host's Dialog: question, context to read, time range, preview
       cluster-settings.tsx # the extension's tab in the settings of a cluster: cluster rules, Remote Control
@@ -386,6 +388,23 @@ every start of a session, a resumed one and the one that replaces a lost one
 included. A session starts when the chat page opens, not when the cluster
 connects. A refusal at the start has no dialog to show it, so it stays in the
 state of Remote Control, and the badge below the input says "Remote failed".
+
+`freelens_app_info` describes the application from `Common.App` and
+`Main.Catalog`. The namespace filter exists in the cluster frame only
+(`Renderer.K8sApi.namespaceStore`), so `NamespaceReporter`, a
+`clusterFrameComponents` entry, posts it to the bridge at every change. It is
+not part of the chat page, as a prompt of Remote Control can come while the
+user is on another page. The "Accessible namespaces" of the cluster settings
+have no API: `spec.accessibleNamespaces` of the catalog entity holds only what
+the source of the entity gave. The filter offers exactly those namespaces when
+they are set, so the report carries its list too. `metadata.nodeCount` of
+`ClusterInfo` is declared, but the host never fills it in.
+
+Claude Code defers the MCP tools behind its tool search: until Claude looks a
+tool up, it sees the name and not the description. A tool that Claude has to
+think of by its description, as this one for "the namespaces I am looking at",
+is registered with `alwaysLoad`; without it Claude answers that it cannot see
+the filter, and nothing fails.
 
 The extension presents no custom resource, so `customResources` of the
 renderer extension stays empty, and it defines no KubeObject model of its own:
@@ -793,7 +812,7 @@ test: it is a shim that reads `Common`, `Main` and `Renderer` off
 mocks. The `alias` in `vitest.config.ts` points the import at
 `test/freelens-extensions.ts`, for the tests and for the extension code they
 import. The stub covers only what the tests use (the `ExtensionStore` base
-class, `Common.logger`, `Common.Clusters`, `Common.Util.bytesToUnits`,
+class, `Common.App`, `Common.logger`, `Common.Clusters`, `Common.Util.bytesToUnits`,
 `Main.Catalog.getClusterById`, `Main.K8sApi.KubeJsonApi.forCluster`,
 `Main.Shell`, `Renderer.Catalog`, the `Main.Ipc` and `Renderer.Ipc` base
 classes, whose `handle` and `invoke` are mocks, and stand-ins for `Icon`, for

@@ -31,6 +31,7 @@ const TOOL_DESCRIPTIONS: Record<string, { title: string; material: string }> = {
   freelens_pod_logs: { title: "Read pod logs", material: "subject" },
   freelens_warning_events: { title: "Read warning events", material: "warning" },
   freelens_cluster_version: { title: "Cluster version", material: "info" },
+  freelens_app_info: { title: "Freelens details", material: "widgets" },
   freelens_create_resource: { title: "Create resource", material: "add_box" },
   freelens_update_resource: { title: "Update resource", material: "edit" },
   freelens_patch_resource: { title: "Patch resource", material: "tune" },
