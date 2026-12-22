@@ -14,7 +14,13 @@ one conversation per cluster. Claude answers questions about the selected
 cluster and can act on it — but only through a set of typed,
 permission-gated Kubernetes tools, never through an unrestricted shell.
 
-[Video Demo](https://github.com/user-attachments/assets/77e4804d-6b3d-4911-b7af-66820be96ec8)
+- Ask about the whole cluster in the chat, or about one object from its menu.
+- Choose how much Claude may do without asking, from reads only to everything
+  but deletions.
+- Follow a chat and answer its approvals from your phone, with
+  [Remote Control](#remote-control).
+
+[Video Demo](https://github.com/user-attachments/assets/c34d09ea-a2f9-40ae-a75c-20a3453cda7d)
 
 Unlike
 [freelens-ai-extension](https://github.com/freelensapp/freelens-ai-extension),
@@ -51,7 +57,7 @@ affiliation with Anthropic.
 
 ## Installation
 
-Once published, install from the Freelens **Extensions** page by npm name:
+Install it from the Freelens **Extensions** page by npm name:
 
 ```text
 @freelensapp/for-claude-extension
@@ -73,11 +79,10 @@ You can also build and pack the extension yourself — see
    what is missing. Install or update Claude Code and log in, or point the
    extension at the binary with the **Claude Code executable path**
    preference, then reopen the page.
-4. Send your first message — either a quick-prompt chip (for example
-   "Check cluster health") or free text.
-5. From any resource list you can also open the menu of a Pod, Deployment,
-   DaemonSet, StatefulSet, Service, Node, or Event and choose **Ask
-   Claude** (see below).
+4. Send your first message — either a suggested question, such as
+   "Check cluster health", or your own text.
+5. You can also open the menu of an object in a resource list, such as a Pod, a
+   Deployment or an Event, and choose **Ask Claude** (see below).
 
 ## Features
 
@@ -88,31 +93,43 @@ You can also build and pack the extension yourself — see
 - **Stop** the current turn and **Retry** the last one.
 - Per-cluster transcripts that survive restarts, backed by Claude Code
   session resume. Hovering a prompt shows when it was sent.
-- Tool calls render as collapsible cards. Calls made by the analysis
-  subagent are nested under the card that delegated to them.
-- A **context donut** in the composer showing how full the context window
-  is; clicking it opens a per-category token breakdown.
-- A **limits donut** next to it with the limits of the Claude subscription: the
-  outer ring is the 7-day limit, the inner one the 5-hour limit. The label
-  names the one closer to its end, the tooltip shows when each resets, and
-  clicking it opens **Account & Usage**. It is updated after each answer, so
-  usage from elsewhere shows with the next one. Without a subscription there
-  are no such limits and no donut.
-- **Model** and **effort** badges next to the donuts, showing what the next
-  turn will use; clicking one opens its dialog.
-- The **namespace filter** of Freelens in the composer, the same as above the
-  lists of resources: a change in one place shows in the other. With namespaces
-  selected, Claude takes a question that names none to be about them. It is a
-  hint, not a restriction: ask about the whole cluster to look further.
-- Context compaction, automatic or on demand, with a notice in the
-  transcript when it happens. A long conversation left idle for about an
-  hour is compacted too, shortly before its prompt cache expires, so that
-  the next message does not pay for the whole history again. This needs the
-  one-hour prompt cache, which Claude Code uses on a Claude subscription
-  within the included usage; otherwise set `CLAUDE_CODE_PROMPT_CACHE_TTL` to
-  `1h` in the `env` block of `~/.claude/settings.json`. The compaction itself
-  uses some tokens; turn it off, or change the size it starts from, in the
-  preferences.
+- Each tool call is one line in the transcript; click it to see its input and
+  result. Calls made by the analysis subagent are nested under the call that
+  delegated to them.
+
+### Around the message box
+
+- **Suggested questions** about the whole cluster, above the message box. A
+  click puts the prompt into the box, where you can read or change it before
+  you send it. You can add your own in the preferences, or have the built-in
+  ones show only until the first message of a chat.
+- A **context donut** showing how full the context window is; clicking it opens
+  a per-category token breakdown.
+- A **limits donut** with the limits of the Claude subscription: the outer ring
+  is the 7-day limit, the inner one the 5-hour limit. The tooltip shows when
+  each resets, and clicking it opens **Account & Usage**. It is updated after
+  each answer. Without a subscription there is no such donut.
+- **Model** and **effort** badges, showing what the next turn will use; clicking
+  one opens its dialog.
+- The **permission mode** of the chat (see
+  [Permissions and safety](#permissions-and-safety)).
+- The **namespace filter** of Freelens, the same as above the lists of
+  resources. With namespaces selected, Claude takes a question that names none
+  to be about them. It is a hint, not a restriction: ask about the whole
+  cluster to look further.
+
+### Compaction
+
+A conversation that fills its context window is replaced with a summary, with a
+notice in the transcript. **Compact** in the **[/]** menu does it at once.
+
+A long conversation left idle for about an hour is compacted too, shortly before
+its prompt cache expires, so that the next message does not pay for the whole
+history again. The compaction itself uses some tokens; turn it off, or change
+the size it starts from, in the preferences. It needs the one-hour prompt cache,
+which Claude Code uses on a Claude subscription within the included usage;
+otherwise set `CLAUDE_CODE_PROMPT_CACHE_TTL` to `1h` in the `env` block of
+`~/.claude/settings.json`.
 
 ### Ask Claude about an object
 
@@ -150,7 +167,7 @@ For any other object, ask in the chat.
 
 ### The command menu
 
-The **[/]** button in the composer opens a popover with two groups. The
+The **[/]** button below the message box opens a popover with two groups. The
 **Context** group holds the actions that are not prompts:
 
 | Entry                             | What it does                                                                                 |
@@ -158,14 +175,15 @@ The **[/]** button in the composer opens a popover with two groups. The
 | **Account & Usage...**            | Your account and plan, the plan's rate-limit windows, and what has been contributing to them |
 | **Switch model (`<current>`)...** | Pick the model for this cluster (see below)                                                  |
 | **Effort (`<current>`)...**       | Pick the reasoning-effort level for this cluster (see below)                                 |
+| **Remote Control...**             | Connect this chat to claude.ai, or disconnect it (see [Remote Control](#remote-control))     |
 | **Clear conversation**            | Start a new chat: drops the transcript and the resumed session id                            |
 | **Compact**                       | Compact the conversation now, rather than waiting for it to happen automatically             |
 
 The model and effort entries show the active selection in parentheses. The
-badges in the composer open the same two dialogs.
+badges below the message box open the same two dialogs.
 
 The **Slash Commands** group lists every command your Claude Code
-installation exposes, and inserts the chosen one into the composer.
+installation exposes, and inserts the chosen one into the message box.
 
 #### Switching model
 
@@ -265,22 +283,19 @@ process; a problem Freelens went on from stays in the card as a warning.
   are disabled — the cluster is reachable only through the typed tools
   above.
 
-### Slash commands and shortcuts
+### Slash commands
 
-- `/` autocomplete over your Claude Code commands, with local command output
-  shown in the transcript. `/clear` maps to starting a new chat. The same
-  commands are also listed in the **[/]** menu.
-- Quick-prompt chips above the input. A click puts the prompt into the input,
-  where you can read or change it before you send it. The built-in ones ask
-  about the whole cluster; you can add your own in preferences, or have the
-  built-in ones show only until the first message of a chat.
+Type `/` in the message box for suggestions of your Claude Code commands, the
+same as in the **[/]** menu. The output of a local command shows in the
+transcript. `/clear` starts a new chat, and `/remote-control`, or `/rc` for
+short, opens the Remote Control dialog.
 
 ### Remote Control
 
 **Remote Control...** in the **[/]** menu, or `/rc`, connects a chat to
-claude.ai, so that you can follow it, write to it and answer its approvals from
-the Claude app or a browser. It works while
-Freelens runs and the cluster is connected. The permission mode of the chat
+claude.ai, so that you can follow it, write to it, stop it and answer its
+approvals from the Claude app or a browser. It works while Freelens runs and the
+cluster is connected. The permission mode of the chat
 applies to remote messages too. The mode is the same in both places, so a change
 in one shows in the other; YOLO shows as Auto in the Claude app.
 
@@ -294,9 +309,8 @@ manifests and logs. It needs a Claude subscription and a login with claude.ai;
 an organization can turn it off.
 
 It is off until you turn it on in a chat. To have it on in every chat as soon as
-it opens, use the preference **Turn on Remote Control in every chat**; the
-**Freelens for Claude** tab of the settings of a cluster turns it on or off for
-the chat of that cluster only.
+it opens, use the preference **Turn on Remote Control in every chat**, or turn it
+on or off for one cluster in the [settings of the cluster](#cluster-settings).
 
 ### Cluster analyzer subagent
 
@@ -308,33 +322,33 @@ preferences.
 ### User MCP servers
 
 Opt in to your own MCP servers with Claude-Desktop-style JSON. They are
-additive to the built-in tools, and every external tool call requires
-approval. The **Available Tools** panel lists everything currently
-connected — built-in tools and each MCP server.
+additive to the built-in tools, and their calls count as changes: they ask for
+approval, are refused in Plan, and run without asking in Auto and YOLO. A
+server that does not connect shows as an error in the chat.
 
 ## Preferences reference
 
 All settings live on the **Freelens for Claude** preferences page. Except
 where noted, changes apply to the next new chat.
 
-| Preference                               | Default                                                                    | Meaning                                                                 |
-| ---------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Claude Code executable path              | empty (auto-detect)                                                        | Absolute path to the `claude` binary                                    |
-| Default model                            | empty (`model` of `~/.claude/settings.json`, else the Claude Code default) | Used for clusters that have not picked a model in the chat              |
-| Custom agent rules                       | empty                                                                      | Extra rules appended to the system prompt of every new session          |
-| Require approval before reading pod logs | on                                                                         | Prompt before `freelens_pod_logs` runs, in the Manual mode              |
-| Turn on Remote Control in every chat     | off                                                                        | Connect a chat to claude.ai when it starts                              |
-| Default tail lines                       | 1000                                                                       | Lines read from the end of a log when Claude does not request an amount |
-| Enable MCP servers                       | off                                                                        | Start your MCP servers alongside the built-in tools                     |
-| MCP JSON configuration                   | empty `mcpServers`                                                         | Claude-Desktop-style JSON, applied at the next new chat                 |
-| Enable analysis subagent                 | on                                                                         | Allow delegation to the read-only `cluster-analyzer` subagent           |
-| Offer the YOLO mode                      | off                                                                        | Add a permission mode that never asks, not even before a deletion       |
-| Auto-compact window                      | empty (chosen by Claude Code)                                              | Context size, in tokens, near which a chat is compacted (min. 100000)   |
-| Compact idle conversations               | on                                                                         | Compact a long conversation left idle for about an hour; at once        |
-| Idle compaction threshold                | 200000                                                                     | Context size, in tokens, it starts from (at least 50000); at once       |
-| Prompt shortcuts                         | `[]`                                                                       | JSON array of `{ "title", "prompt" }` rendered as quick-prompt chips    |
-| Keep built-in shortcuts during a chat    | on                                                                         | Turned off, they show only until its first message; at once             |
-| Change the base prompt                   | off                                                                        | Show the base prompt, which explains the tools, and use your own text   |
+| Preference                               | Default                                                                    | Meaning                                                                          |
+| ---------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Claude Code executable path              | empty (auto-detect)                                                        | Absolute path to the `claude` binary                                             |
+| Default model                            | empty (`model` of `~/.claude/settings.json`, else the Claude Code default) | Used for clusters that have not picked a model in the chat                       |
+| Custom agent rules                       | empty                                                                      | Extra rules appended to the system prompt of every new session                   |
+| Require approval before reading pod logs | on                                                                         | Prompt before `freelens_pod_logs` runs, in the Manual mode; at once              |
+| Turn on Remote Control in every chat     | off                                                                        | Connect a chat to claude.ai when it starts                                       |
+| Default tail lines                       | 1000                                                                       | Lines read from the end of a log when Claude does not request an amount; at once |
+| Enable MCP servers                       | off                                                                        | Start your MCP servers alongside the built-in tools                              |
+| MCP JSON configuration                   | empty `mcpServers`                                                         | Claude-Desktop-style JSON, applied at the next new chat                          |
+| Enable analysis subagent                 | on                                                                         | Allow delegation to the read-only `cluster-analyzer` subagent                    |
+| Offer the YOLO mode                      | off                                                                        | Add a permission mode that never asks, not even before a deletion; at once       |
+| Auto-compact window                      | empty (chosen by Claude Code)                                              | Context size, in tokens, near which a chat is compacted (min. 100000)            |
+| Compact idle conversations               | on                                                                         | Compact a long conversation left idle for about an hour; at once                 |
+| Idle compaction threshold                | 200000                                                                     | Context size, in tokens, it starts from (at least 50000); at once                |
+| Prompt shortcuts                         | `[]`                                                                       | JSON array of `{ "title", "prompt" }` shown above the message box; at once       |
+| Keep built-in shortcuts during a chat    | on                                                                         | Turned off, they show only until its first message; at once                      |
+| Change the base prompt                   | off                                                                        | Show the base prompt, which explains the tools, and use your own text            |
 
 The **Auto-compact window** is capped at the context window of the model. The
 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable takes precedence over it, in the
@@ -343,10 +357,19 @@ window saved with `/autocompact` in a terminal does not apply to the chats. With
 a window near the **Idle compaction threshold** or below it, a conversation is
 compacted before it is long enough for the idle compaction.
 
-Rules for a single cluster, such as "this is production, do not scale
-anything", go into the **Freelens for Claude** tab of the settings of that
-cluster. They are added after the custom agent rules and take precedence over
-them.
+A changed **base prompt** is not updated with the extension. For instructions of
+your own, the custom agent rules are the better place.
+
+### Cluster settings
+
+The settings of each cluster in Freelens have a **Freelens for Claude** tab,
+which applies to the chat of that cluster only:
+
+- **Cluster rules**, such as "this is production, do not scale anything". They
+  are added after the custom agent rules and take precedence over them. Like
+  all rules, they only guide Claude; the permission mode decides what may run.
+- **Remote Control**: on or off as soon as the chat opens, or as in the
+  preferences.
 
 ## Security model
 
@@ -365,9 +388,10 @@ them.
   that select the API provider and authenticate to it are passed on (`env`,
   `modelOverrides`, `apiKeyHelper`, `awsAuthRefresh`,
   `awsCredentialExport`, `gcpAuthRefresh`, `proxyAuthHelper`), plus `model`
-  as the default of a chat that has no model selected. The file is read
-  when a session starts, so a change applies to the next new chat. The
-  keys reach Claude Code over its standard input, not on its command line.
+  and the effort levels as the defaults of a chat that has none selected. The
+  file is read when a session starts, so a change applies to the next new
+  chat. The keys reach Claude Code over its standard input, not on its command
+  line.
 - The permission broker is the single gate for every mutating,
   consent-gated, and external tool call.
 - `kubectl`/`helm` argv is validated: `--kubeconfig`, `--context`, and
@@ -382,6 +406,9 @@ becomes part of the conversation sent to Anthropic through your own Claude
 Code session, under your own plan and Anthropic's terms. Treat the chat like
 pasting `kubectl` output into Claude: do not share anything you would not
 otherwise send.
+
+With [Remote Control](#remote-control) on, the conversation is also stored on
+the servers of Anthropic, so that the Claude app can show it.
 
 ## Troubleshooting
 
@@ -399,6 +426,11 @@ otherwise send.
   reads, rather than only in your shell profile: Freelens takes the
   environment of your login shell when it starts, but a sandboxed Freelens,
   such as the Flatpak, may not get it.
+- **"Remote failed" below the message box.** Click it to see the reason. Remote
+  Control needs an internet connection and a login with claude.ai, and an
+  organization can turn it off.
+- **No Ask Claude in the menu of a custom resource.** The extension knows a
+  fixed list of kinds and API versions. Ask about the object in the chat.
 - **Where transcripts live.** Each cluster gets its own scratch directory
   under the extension's data path; Claude Code session transcripts are kept
   there, namespaced per cluster.

@@ -45,11 +45,15 @@ The release chain is three workflows that hand off to one another.
    version workflow auto-runs once more with `prerelease` to bump into the
    next development version.
 
-The integration-tests workflow (`integration-tests.yaml`) builds and packs
-the extension, builds Freelens from `freelensapp/freelens` at the ref in its
-matrix, installs the packed `.tgz` from the Extensions page and fails on any
-renderer or main-process error output — the automated install smoke test
-that runs per pull request and on `main`.
+The integration-tests workflow (`integration-tests.yaml`) builds the
+extension, starts Freelens dev from `freelensapp/freelens` at the ref in its
+matrix, installs the checkout in place from the Extensions page and fails on
+any renderer or main-process error output. It runs per pull request and on
+`main`. It does not install the packed `.tgz`, which the manual smoke test
+below covers.
+
+The release workflow creates the GitHub release without a description. Write
+it afterwards, from the pull requests since the last tag.
 
 Note: the workflow files under `.github/workflows/` cannot be edited through
 the Claude GitHub App. A change there is proposed under
