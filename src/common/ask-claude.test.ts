@@ -47,6 +47,25 @@ describe("ask-claude", () => {
     );
   });
 
+  it("names a custom resource with its API version, and never takes it for a built-in kind", () => {
+    const service: AskTarget = {
+      object: { apiVersion: "serving.knative.dev/v1", kind: "Service", namespace: "default", name: "web" },
+    };
+    expect(presetsFor(service).map((preset) => preset.id)).toEqual(["problems", "not-ready", "configuration"]);
+    expect(sourcesFor(service).map((source) => source.id)).toEqual(["manifest", "events", "related"]);
+    expect(buildAskPrompt(service, "Why?", ["manifest", "related"], DEFAULT_ASK_TIME_RANGE)).toBe(
+      "Why?\n\nRead these before you answer:\n\n" +
+        "- the manifest and status of `serving.knative.dev/v1 Service default/web`\n" +
+        "- the objects related to `serving.knative.dev/v1 Service default/web`: its owner, and what it refers to or creates",
+    );
+  });
+
+  it("leaves the API version out for a built-in kind", () => {
+    const deployment = { object: { apiVersion: "apps/v1", kind: "Deployment", namespace: "default", name: "web" } };
+    expect(presetsFor(deployment)[0].question(deployment)).toContain("`Deployment default/web`");
+    expect(defaults(deployment)).toContain("logs");
+  });
+
   it("names the ticked context, with the time range where it applies", () => {
     expect(buildAskPrompt(pod, " Why? ", ["logs", "manifest"], ASK_TIME_RANGES[2])).toBe(
       "Why?\n\nRead these before you answer:\n\n" +

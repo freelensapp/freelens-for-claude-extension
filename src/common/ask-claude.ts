@@ -10,6 +10,7 @@
 
 /** A reference to a Kubernetes object, with no class instance behind it. */
 export interface ObjectRef {
+  apiVersion?: string;
   kind: string;
   namespace?: string;
   name: string;
@@ -50,7 +51,12 @@ export interface AskTimeRange {
 const CONTROLLERS = ["Deployment", "DaemonSet", "StatefulSet"];
 const WORKLOADS = ["Pod", ...CONTROLLERS];
 
-const isKind = (target: AskTarget, ...kinds: string[]) => kinds.includes(target.object.kind);
+/** A group with a dot is a custom resource's or one of the `*.k8s.io` groups, none of which has a kind named below. */
+const hasQualifiedGroup = ({ apiVersion }: ObjectRef) => apiVersion?.split("/")[0].includes(".") ?? false;
+
+/** Whether the target is of a built-in kind; a custom resource can have a kind of the same name. */
+const isKind = (target: AskTarget, ...kinds: string[]) =>
+  kinds.includes(target.object.kind) && !hasQualifiedGroup(target.object);
 
 export function describeObject({ kind, namespace, name }: ObjectRef): string {
   return `${kind} ${namespace ? `${namespace}/` : ""}${name}`;
@@ -61,7 +67,9 @@ export function describeTarget(target: AskTarget): string {
   return target.event ? `an event of ${object}` : object;
 }
 
-const ref = (target: AskTarget) => `\`${describeObject(target.object)}\``;
+/** The object as the prompt names it, with the API version where the kind alone can be ambiguous (`Cluster`, `Backup`). */
+const ref = ({ object }: AskTarget) =>
+  `\`${hasQualifiedGroup(object) ? `${object.apiVersion} ` : ""}${describeObject(object)}\``;
 
 const quote = (text: string) => text.trim().replace(/^/gm, "> ");
 
@@ -102,6 +110,14 @@ const PRESETS: readonly AskPreset[] = [
     question: (target) =>
       `Why is ${ref(target)} crashing or restarting? Find the root cause and suggest a fix, without applying it.`,
     appliesTo: (target) => !target.event && isKind(target, ...WORKLOADS),
+  },
+  {
+    id: "not-ready",
+    label: "Why is it not ready?",
+    question: (target) =>
+      `Why is ${ref(target)} not ready? Go through its status conditions, find the root cause and suggest a fix, ` +
+      "without applying it.",
+    appliesTo: (target) => !target.event && hasQualifiedGroup(target.object),
   },
   {
     id: "scheduling",
@@ -183,13 +199,17 @@ const SOURCES: readonly AskSource[] = [
         ? "The pods running on the node."
         : isKind(target, "Service")
           ? "The endpoints, and the pods behind the service."
-          : "Such as the owner, pods, services, volumes, autoscalers and the node.",
+          : hasQualifiedGroup(target.object)
+            ? "The owner, and what the object refers to or creates."
+            : "Such as the owner, pods, services, volumes, autoscalers and the node.",
     instruction: (target) =>
       isKind(target, "Node")
         ? `the pods running on ${ref(target)}`
         : isKind(target, "Service")
           ? `the endpoints of ${ref(target)} and the pods behind it`
-          : `the objects related to ${ref(target)}: owner, pods, services, volumes, autoscalers and node`,
+          : hasQualifiedGroup(target.object)
+            ? `the objects related to ${ref(target)}: its owner, and what it refers to or creates`
+            : `the objects related to ${ref(target)}: owner, pods, services, volumes, autoscalers and node`,
     appliesTo: () => true,
     isDefault: (target) => !target.event && isKind(target, "Service", "Node"),
   },
