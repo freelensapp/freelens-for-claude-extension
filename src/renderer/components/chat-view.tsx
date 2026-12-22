@@ -681,7 +681,24 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
     ? (modelOptions.find((choice) => choice.value === state.model)?.resolvedModel ?? state.model)
     : defaultResolved;
   const switchModelLabel = activeModelResolved ? `Switch model (${activeModelResolved})...` : "Switch model...";
-  const effortLabel = `Effort (${EFFORT_TITLES[state.effort ?? "high"]})...`;
+  const effortTitle = EFFORT_TITLES[state.effort ?? "high"];
+  const effortLabel = `Effort (${effortTitle})...`;
+  // The badge has the catalog's name of the active model, the default's too;
+  // an id that the catalog does not list shows as it is.
+  const modelName =
+    modelOptions.find((choice) =>
+      state.model
+        ? choice.value === state.model
+        : defaultResolved !== undefined && (choice.resolvedModel ?? choice.value) === defaultResolved,
+    )?.displayName ??
+    activeModelResolved ??
+    "Default";
+  const modelTooltip = `Model: ${activeModelResolved ?? "default"}${state.model || !activeModelResolved ? "" : " (default)"}`;
+  const effortTooltip = `Effort: ${effortTitle}${state.effort ? "" : " (default)"}`;
+  const openModelSwitch = () => {
+    loadModels();
+    setModelSwitchOpen(true);
+  };
 
   const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
   const modes = PERMISSION_MODES.filter(
@@ -840,10 +857,7 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
                 textareaRef.current?.focus();
               }}
               onUsage={() => setUsageOpen(true)}
-              onSwitchModel={() => {
-                loadModels();
-                setModelSwitchOpen(true);
-              }}
+              onSwitchModel={openModelSwitch}
               switchModelLabel={switchModelLabel}
               onEffort={() => setEffortSwitchOpen(true)}
               effortLabel={effortLabel}
@@ -853,6 +867,24 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
             {state.context ? (
               <ContextDonut percentage={state.context.percentage} onClick={() => setContextOpen(true)} />
             ) : null}
+            <button
+              type="button"
+              className={`${styles.badge} ${styles.modelBadge}`}
+              onClick={openModelSwitch}
+              title={modelTooltip}
+              aria-label={`Model: ${modelName}`}
+            >
+              {modelName}
+            </button>
+            <button
+              type="button"
+              className={styles.badge}
+              onClick={() => setEffortSwitchOpen(true)}
+              title={effortTooltip}
+              aria-label={`Effort: ${effortTitle}`}
+            >
+              {effortTitle}
+            </button>
           </div>
           <div className={styles.composerRight}>
             <select

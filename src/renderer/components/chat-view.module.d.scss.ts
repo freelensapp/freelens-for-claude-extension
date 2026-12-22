@@ -26,6 +26,8 @@ declare const classNames: {
   readonly input: "input";
   readonly composerControls: "composerControls";
   readonly composerLeft: "composerLeft";
+  readonly modelBadge: "modelBadge";
+  readonly badge: "badge";
   readonly composerRight: "composerRight";
   readonly sendButton: "sendButton";
 };

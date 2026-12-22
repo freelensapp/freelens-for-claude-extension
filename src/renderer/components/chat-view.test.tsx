@@ -60,6 +60,56 @@ describe("ChatView", () => {
     expect(screen.getByRole("option", { name: "YOLO" })).toBeTruthy();
   });
 
+  it("shows the model and the effort on badges that open their dialogs", async () => {
+    let onEvent: ((event: SessionEvent) => void) | undefined;
+    const client = {
+      ...fakeClient(),
+      getModels: vi.fn(async () => ({
+        models: [
+          { value: "opus", displayName: "Opus 5.6", resolvedModel: "claude-opus-5-6" },
+          { value: "haiku", displayName: "Haiku 5.5", resolvedModel: "claude-haiku-5-5" },
+        ],
+        defaultResolvedModel: "claude-opus-5-6",
+      })),
+      streamEvents: vi.fn((_clusterId: string, handlers: { onEvent: (event: SessionEvent) => void }) => {
+        onEvent = handlers.onEvent;
+        return () => {};
+      }),
+    } as unknown as BridgeClient;
+    render(<ChatView clusterId="cluster-a" client={client} />);
+    const badges = () => [screen.getByLabelText(/^Model: /), screen.getByLabelText(/^Effort: /)];
+    const shown = () => badges().map((badge) => [badge.textContent, badge.title]);
+    // The catalog has not answered yet, and the badges are there already.
+    expect(shown()).toEqual([
+      ["Default", "Model: default"],
+      ["High", "Effort: High (default)"],
+    ]);
+
+    await act(async () => {});
+    expect(shown()[0]).toEqual(["Opus 5.6", "Model: claude-opus-5-6 (default)"]);
+
+    const meta = (data: { model?: string; effort?: "xhigh" }) =>
+      act(async () =>
+        onEvent?.({
+          type: "session_meta",
+          data: { permissionMode: "manual", resumed: false, ...data },
+        } as SessionEvent),
+      );
+    await meta({ model: "haiku", effort: "xhigh" });
+    expect(shown()).toEqual([
+      ["Haiku 5.5", "Model: claude-haiku-5-5"],
+      ["Extra High", "Effort: Extra High"],
+    ]);
+    await meta({ model: "claude-custom-1" });
+    expect(shown()[0]).toEqual(["claude-custom-1", "Model: claude-custom-1"]);
+
+    fireEvent.click(badges()[0]);
+    expect(screen.getByRole("dialog", { name: "Switch model" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(badges()[1]);
+    expect(screen.getByRole("dialog", { name: "Effort" })).toBeTruthy();
+  });
+
   it("shows the preparation of a kubectl call in its card until the call returns, and keeps a problem", async () => {
     let onEvent: ((event: SessionEvent) => void) | undefined;
     const client = {

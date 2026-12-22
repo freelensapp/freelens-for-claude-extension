@@ -44,7 +44,7 @@ interface PermissionResolution {
   automatic?: boolean;
 }
 
-/** The tag and its class of a resolved request. Only a decision of the user has a color. */
+/** The tag and its class of a resolved request. One that nobody decided is neutral. */
 function resolutionTag(resolution: PermissionResolution): { label: string; className: string } {
   if (resolution.stopped) return { label: "Stopped", className: styles.neutralTag };
   if (resolution.automatic) return { label: "Auto-approved", className: styles.neutralTag };

@@ -91,6 +91,8 @@ You can also build and pack the extension yourself — see
   subagent are nested under the card that delegated to them.
 - A **context donut** in the composer showing how full the context window
   is; clicking it opens a per-category token breakdown.
+- **Model** and **effort** badges next to the donut, showing what the next
+  turn will use; clicking one opens its dialog.
 - Context compaction, automatic or on demand, with a notice in the
   transcript when it happens.
 
@@ -107,8 +109,8 @@ The **[/]** button in the composer opens a popover with two groups. The
 | **Clear conversation**            | Start a new chat: drops the transcript and the resumed session id                            |
 | **Compact**                       | Compact the conversation now, rather than waiting for it to happen automatically             |
 
-The model and effort entries show the active selection in parentheses, so
-the menu doubles as a readout of what the next turn will use.
+The model and effort entries show the active selection in parentheses. The
+badges in the composer open the same two dialogs.
 
 The **Slash Commands** group lists every command your Claude Code
 installation exposes, and inserts the chosen one into the composer.
