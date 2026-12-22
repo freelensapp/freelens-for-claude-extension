@@ -15,8 +15,17 @@ import { vi } from "vitest";
 // Minimal stand-in for the host Monaco editor. The real component pulls in the
 // full Monaco runtime; the stub renders the value as a plain <textarea> so that
 // components depending on it (e.g. `CodeViewer`) can be rendered in jsdom tests.
-function MonacoEditor({ value }: { value?: string }) {
-  return React.createElement("textarea", { readOnly: true, value: value ?? "" });
+function MonacoEditor({ value, onChange }: { value?: string; onChange?: (value: string) => void }) {
+  return React.createElement("textarea", {
+    readOnly: !onChange,
+    value: value ?? "",
+    onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => onChange?.(event.target.value),
+  });
+}
+
+// Minimal stand-in for the host's title of a settings field.
+function SubTitle({ title }: { title: string }) {
+  return React.createElement("div", null, title);
 }
 
 // Minimal stand-in for the host icon: the material name as text, or nothing
@@ -80,6 +89,7 @@ export const Renderer = {
     Icon,
     LineProgress,
     MonacoEditor,
+    SubTitle,
   },
   Ipc,
 };

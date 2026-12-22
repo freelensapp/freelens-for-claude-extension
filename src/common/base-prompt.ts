@@ -32,10 +32,26 @@ export function basePromptToStore(text: string): string {
   return trimmed === DEFAULT_BASE_PROMPT ? "" : trimmed;
 }
 
-/** The text added to the system prompt: the base prompt, the default when it is blank, and the user's rules. */
-export function buildPromptAppend(basePrompt: string, rules: string, clusterName: string): string {
+interface PromptParts {
+  /** The base prompt; the default when it is blank. */
+  basePrompt: string;
+  /** The user's rules for every cluster. */
+  rules: string;
+  /** The user's rules for this cluster. */
+  clusterRules: string;
+  clusterName: string;
+}
+
+/** The text added to the system prompt. The rules of the cluster come last, as they win over the others. */
+export function buildPromptAppend({ basePrompt, rules, clusterRules, clusterName }: PromptParts): string {
   // A function, as a name in a replacement string could hold `$` patterns.
   const base = (basePrompt.trim() || DEFAULT_BASE_PROMPT).replaceAll(CLUSTER_NAME_PLACEHOLDER, () => clusterName);
-  const trimmedRules = rules.trim();
-  return trimmedRules ? `${base}\n\nAdditional user rules:\n${trimmedRules}` : base;
+  const parts = [base];
+  if (rules.trim()) parts.push(`Additional user rules:\n${rules.trim()}`);
+  if (clusterRules.trim()) {
+    parts.push(
+      `User rules for this cluster, which take precedence over any rule above that they contradict:\n${clusterRules.trim()}`,
+    );
+  }
+  return parts.join("\n\n");
 }

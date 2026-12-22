@@ -131,7 +131,7 @@ src/
   common/
     bridge-store.ts        # ExtensionStore: bridge port synced main -> renderer (token always empty); IPC channel + BridgeConnection type
     session-store.ts       # ChatSessionStore: per-cluster sessionId + permission mode + model
-    preferences-store.ts   # PreferencesStore: pod logs, base prompt, agent rules, path override, default model, MCP config, subagents, auto-compact window, idle compaction, prompt shortcuts
+    preferences-store.ts   # PreferencesStore: pod logs, base prompt, agent rules, cluster rules, path override, default model, MCP config, subagents, auto-compact window, idle compaction, prompt shortcuts
     base-prompt.ts         # default base prompt of the chats, and the text added to the system prompt (renderer-free)
     ask-claude.ts          # questions, context sources and the prompt of the "Ask Claude" dialog (renderer-free)
     prompt-shortcuts.ts    # built-in quick-prompt chips + parser for the promptShortcuts preference (renderer-free)
@@ -174,7 +174,7 @@ src/
       kubectl.ts           # freelens_kubectl tool (argv contract, the cluster terminal's kubectl, spawned via cli-exec)
       helm.ts              # freelens_helm tool (argv contract, the cluster terminal's helm, spawned via cli-exec)
   renderer/
-    index.tsx              # clusterPages, clusterPageMenus, clusterFrameComponents ("Ask Claude" dialog), appPreferences, kubeObjectMenuItems (menuItemFor, builtInKinds, customResources)
+    index.tsx              # clusterPages, clusterPageMenus, clusterFrameComponents ("Ask Claude" dialog), entitySettings, appPreferences, kubeObjectMenuItems (menuItemFor, builtInKinds, customResources)
     built-in-kinds.ts      # model classes of the built-in kinds whose menu has "Ask Claude"
     custom-resources.ts    # kinds and API versions of the custom resources whose menu has "Ask Claude"
     api/
@@ -195,6 +195,8 @@ src/
       code-viewer.tsx      # read-only code block in the host's MonacoEditor, with language label and copy button
       menu-entry.tsx       # "Ask Claude" kube object menu item, generic over the host's model class; opens the dialog
       ask-claude-dialog.tsx # "Ask Claude" dialog in the host's Dialog: question, context to read, time range, preview
+      cluster-settings.tsx # the extension's tab in the settings of a cluster: cluster rules
+      text-editor.tsx      # field of several lines in the host's MonacoEditor, for the preferences and the cluster settings
       preferences.tsx      # preferences page body + hint (the texts of several lines in the host's MonacoEditor)
       markdown.tsx         # react-markdown wrapper (code blocks, links)
       onboarding.tsx       # Claude Code missing / not detected panel
@@ -267,7 +269,9 @@ default (`mcpServersDelivery`), which needs 2.1.326. Raise the minimum when an
 SDK option needs a newer Claude Code.
 
 The system prompt of a chat is the `claude_code` preset with the base prompt and
-the custom agent rules of the preferences appended (`base-prompt.ts`). The base
+the custom agent rules of the preferences appended, then the rules of the cluster
+(`base-prompt.ts`). The user edits the last in the settings of the cluster, a tab
+that `entitySettings` adds; they are in `PreferencesStore` by cluster id. The base
 prompt is the default unless the user turned `basePromptEnabled` on; the
 preferences page hides it until then. The store keeps an empty string for a text
 equal to the default, so only a user who changed the prompt misses the default

@@ -4,7 +4,7 @@
  */
 
 import { Common } from "@freelensapp/extensions";
-import { makeObservable, observable } from "mobx";
+import { makeObservable, observable, observableRef } from "mobx";
 
 // Extension-wide preferences, created by both processes like the BridgeStore and
 // synced between them. The provider-neutral items (pod-logs approval, tail lines,
@@ -46,6 +46,8 @@ export interface PreferencesStoreModel {
   basePrompt: string;
   /** Extra rules appended to the system prompt at the start of every new session. */
   customAgentRules: string;
+  /** Extra rules for the chat of one cluster, by cluster id; edited in the settings of the cluster. */
+  clusterRules: Record<string, string>;
   /** Absolute path to the claude binary; empty means auto-detect. */
   claudeCodePath: string;
   /** Default model alias for clusters that have not picked one; empty means default. */
@@ -79,6 +81,7 @@ export interface PreferencesState {
   readonly basePromptEnabled: boolean;
   readonly basePrompt: string;
   readonly customAgentRules: string;
+  readonly clusterRules: Readonly<Record<string, string>>;
   readonly claudeCodePath: string;
   readonly defaultModel: string;
   readonly mcpEnabled: boolean;
@@ -100,6 +103,7 @@ const defaults: PreferencesStoreModel = {
   basePromptEnabled: false,
   basePrompt: "",
   customAgentRules: "",
+  clusterRules: {},
   claudeCodePath: "",
   defaultModel: "",
   mcpEnabled: false,
@@ -118,6 +122,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
   basePromptEnabled = defaults.basePromptEnabled;
   basePrompt = defaults.basePrompt;
   customAgentRules = defaults.customAgentRules;
+  clusterRules: Record<string, string> = defaults.clusterRules;
   claudeCodePath = defaults.claudeCodePath;
   defaultModel = defaults.defaultModel;
   mcpEnabled = defaults.mcpEnabled;
@@ -142,6 +147,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       basePromptEnabled: observable,
       basePrompt: observable,
       customAgentRules: observable,
+      // A plain object that is replaced, never changed: a proxy would not go through IPC.
+      clusterRules: observableRef,
       claudeCodePath: observable,
       defaultModel: observable,
       mcpEnabled: observable,
@@ -155,12 +162,19 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
     });
   }
 
+  /** Set the rules of one cluster; blank ones remove its entry. */
+  setClusterRules(clusterId: string, rules: string): void {
+    const { [clusterId]: _previous, ...others } = this.clusterRules;
+    this.clusterRules = rules.trim() ? { ...others, [clusterId]: rules } : others;
+  }
+
   fromStore(model: Partial<PreferencesStoreModel>): void {
     this.podLogsRequireApproval = model.podLogsRequireApproval ?? defaults.podLogsRequireApproval;
     this.podLogsTailLines = model.podLogsTailLines ?? defaults.podLogsTailLines;
     this.basePromptEnabled = model.basePromptEnabled ?? defaults.basePromptEnabled;
     this.basePrompt = model.basePrompt ?? defaults.basePrompt;
     this.customAgentRules = model.customAgentRules ?? defaults.customAgentRules;
+    this.clusterRules = { ...(model.clusterRules ?? defaults.clusterRules) };
     this.claudeCodePath = model.claudeCodePath ?? defaults.claudeCodePath;
     this.defaultModel = model.defaultModel ?? defaults.defaultModel;
     this.mcpEnabled = model.mcpEnabled ?? defaults.mcpEnabled;
@@ -182,6 +196,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       basePromptEnabled: this.basePromptEnabled,
       basePrompt: this.basePrompt,
       customAgentRules: this.customAgentRules,
+      clusterRules: this.clusterRules,
       claudeCodePath: this.claudeCodePath,
       defaultModel: this.defaultModel,
       mcpEnabled: this.mcpEnabled,

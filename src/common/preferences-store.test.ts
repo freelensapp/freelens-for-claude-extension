@@ -87,6 +87,18 @@ describe("PreferencesStore", () => {
     expect(store.idleCompactionTokens).toBe(MIN_IDLE_COMPACTION_TOKENS);
   });
 
+  it("keeps the rules of each cluster, as plain data that IPC can send", () => {
+    const store = new PreferencesStore();
+    store.setClusterRules("a", "Production.");
+    store.setClusterRules("b", "Test.");
+    store.setClusterRules("b", " \n");
+    const model = structuredClone(store.toJSON());
+    expect(model.clusterRules).toEqual({ a: "Production." });
+    const restored = new PreferencesStore();
+    restored.fromStore(model);
+    expect(restored.clusterRules).toEqual({ a: "Production." });
+  });
+
   it("fromStore fills missing fields with defaults", () => {
     const store = new PreferencesStore();
     store.fromStore({ defaultModel: "opus" });

@@ -300,6 +300,11 @@ window saved with `/autocompact` in a terminal does not apply to the chats. With
 a window near the **Idle compaction threshold** or below it, a conversation is
 compacted before it is long enough for the idle compaction.
 
+Rules for a single cluster, such as "this is production, do not scale
+anything", go into the **Freelens for Claude** tab of the settings of that
+cluster. They are added after the custom agent rules and take precedence over
+them.
+
 ## Security model
 
 - The bridge between the renderer and the agent runtime binds to
