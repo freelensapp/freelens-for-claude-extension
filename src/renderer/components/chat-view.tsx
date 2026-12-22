@@ -47,6 +47,9 @@ const { Icon, NamespaceSelectFilter } = Renderer.Component;
 /** The composer textarea grows from one line up to roughly this many. */
 const MAX_TEXTAREA_HEIGHT = 9;
 
+/** The commands of the Remote Control dialog. Claude Code has them in the terminal only, so it does not list them. */
+const REMOTE_COMMANDS = ["remote-control", "rc"];
+
 interface ChatViewProps {
   clusterId: string;
   client: BridgeClient;
@@ -455,15 +458,14 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
   const workingRef = useRef(state.working);
   workingRef.current = state.working;
 
+  const slashCommands = [
+    ...new Set([...(state.slashCommands ?? []).map((name) => name.replace(/^\//, "")), ...REMOTE_COMMANDS]),
+  ];
   // The slash-command autocomplete: active while the draft is a bare `/command`
-  // (starts with `/`, no whitespace yet). Absent/empty command lists show nothing.
+  // (starts with `/`, no whitespace yet).
   const slashQuery = input.startsWith("/") && !/\s/.test(input) ? input.slice(1).toLowerCase() : null;
   const slashMatches =
-    slashQuery !== null
-      ? (state.slashCommands ?? [])
-          .map((name) => name.replace(/^\//, ""))
-          .filter((name) => name.toLowerCase().startsWith(slashQuery))
-      : [];
+    slashQuery !== null ? slashCommands.filter((name) => name.toLowerCase().startsWith(slashQuery)) : [];
   const menuOpen = slashQuery !== null && slashMatches.length > 0 && !menuDismissed;
   const menuSelected = slashMatches.length > 0 ? Math.min(menuIndex, slashMatches.length - 1) : 0;
 
@@ -639,8 +641,7 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
       await newChat();
       return;
     }
-    // Claude Code has these in the terminal only.
-    if (text === "/remote-control" || text === "/rc") {
+    if (REMOTE_COMMANDS.some((name) => text === `/${name}`)) {
       setInput("");
       setRemoteOpen(true);
       return;
@@ -667,7 +668,9 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
         setMenuIndex((index) => (index - 1 + slashMatches.length) % slashMatches.length);
         return;
       }
-      if (event.key === "Enter" || event.key === "Tab") {
+      // A command that is already complete is sent.
+      const complete = event.key === "Enter" && input === `/${slashMatches[menuSelected]}`;
+      if (!complete && (event.key === "Enter" || event.key === "Tab")) {
         event.preventDefault();
         completeCommand(slashMatches[menuSelected]);
         return;
@@ -929,7 +932,7 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
         <div className={styles.composerControls}>
           <div className={styles.composerLeft}>
             <CommandMenu
-              commands={state.slashCommands ?? []}
+              commands={slashCommands}
               compactDisabled={state.working || !state.usage}
               onCommand={(name) => {
                 completeCommand(name);

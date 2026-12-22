@@ -417,6 +417,38 @@ describe("remote control", () => {
     expect(of(events, "permission_resolved")).toEqual([expect.objectContaining({ remote: true, reason: undefined })]);
   });
 
+  it.each([
+    // What Claude Code 2.1.355 gives for each.
+    [
+      "denied",
+      "Error: The user doesn't want to proceed with this tool use. The tool use was rejected",
+      { remote: true },
+    ],
+    ["interrupted", "User rejected tool use", { stopped: true }],
+    ["error", "Error: exit status 1", { remote: true }],
+  ])("tells from the result that a remote client left the call %s", async (outcome, toolUseResult, resolution) => {
+    const { events, q } = await connected();
+    const name = "mcp__freelens-kube__freelens_kubectl";
+    q.emit({ type: "assistant", message: { content: [{ type: "tool_use", id: "call", name, input: {} }] } });
+    const ended = new AbortController();
+    const decision = q.options.canUseTool(
+      name,
+      { args: ["delete", "pod", "p"] },
+      { signal: ended.signal, toolUseID: "call" },
+    );
+    await flush();
+    ended.abort();
+    await decision;
+    q.emit({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: "call", content: "text", is_error: true }] },
+      tool_use_result: toolUseResult,
+    });
+    await flush();
+    expect(of(events, "tool_result")).toEqual([expect.objectContaining({ outcome })]);
+    expect(of(events, "permission_resolved").at(-1)).toEqual(expect.objectContaining(resolution));
+  });
+
   const mode = (events: SessionEvent[]) =>
     events.findLast((event) => event.type === "session_meta")?.data as { permissionMode: string } | undefined;
 

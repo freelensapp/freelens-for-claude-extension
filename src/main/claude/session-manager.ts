@@ -48,7 +48,15 @@ import { parseUserMcpConfig } from "./mcp-config";
 import { NamespaceContext } from "./namespace-context";
 import { PermissionBroker, type ResolveResult } from "./permission-broker";
 import { isPersistedToolProgress, PreparationProgress } from "./preparation-progress";
-import { approvalGuard, CLAUDE_MODES, chatMode, promptText, switchRemoteControl } from "./remote-control";
+import {
+  approvalGuard,
+  CLAUDE_MODES,
+  chatMode,
+  connectionError,
+  promptText,
+  refusalOf,
+  switchRemoteControl,
+} from "./remote-control";
 import { buildAgents } from "./subagents";
 import { buildPlanLimits, buildUsageResponse } from "./usage";
 import { readUserSettings } from "./user-settings";
@@ -250,6 +258,8 @@ class ClusterSession {
   private readonly deniedCalls = new Set<string>();
   /** The calls that were open when the user stopped the turn and have no result yet. */
   private readonly interruptedCalls = new Set<string>();
+  /** The approval requests that a remote client ended, by the call, until its result tells how. */
+  private readonly remoteRequests = new Map<string, string>();
   /** Whether the user stopped the turn in flight, until that turn's `result` arrives. */
   private turnStopped = false;
   /** In-flight kubectl/helm children, killed on interrupt, new chat, and dispose. */
@@ -813,6 +823,8 @@ class ClusterSession {
     if (result.behavior === "deny" && extra.toolUseID && !extra.signal?.aborted) {
       this.deniedCalls.add(extra.toolUseID);
     }
+    const remoteRequest = extra.signal && this.broker.remoteRequest(extra.signal);
+    if (remoteRequest && extra.toolUseID) this.remoteRequests.set(extra.toolUseID, remoteRequest);
     return result;
   }
 
@@ -1141,7 +1153,7 @@ class ClusterSession {
                 summary: summarizeToolResult(block.content).slice(0, 2000),
                 callId: block.tool_use_id,
                 ...(parentCallId ? { parentCallId } : {}),
-                outcome: this.outcomeOf(block.tool_use_id, block.is_error === true),
+                outcome: this.outcomeOf(block.tool_use_id, block.is_error === true, toolName, message.tool_use_result),
               }),
             );
           }
@@ -1194,13 +1206,26 @@ class ClusterSession {
    * stopped call is one whatever its flag says, as a killed kubectl returns
    * its text without it.
    */
-  private outcomeOf(callId: string | undefined, isError: boolean): ToolOutcome {
+  private outcomeOf(
+    callId: string | undefined,
+    isError: boolean,
+    toolName: string,
+    toolUseResult: unknown,
+  ): ToolOutcome {
     if (callId) {
       this.openCalls.delete(callId);
       const interrupted = this.interruptedCalls.delete(callId);
       const denied = this.deniedCalls.delete(callId);
+      const remoteRequest = this.remoteRequests.get(callId);
+      this.remoteRequests.delete(callId);
       if (interrupted) return "interrupted";
       if (denied) return "denied";
+      const refusal = remoteRequest && isError ? refusalOf(toolUseResult) : undefined;
+      if (remoteRequest && refusal === "interrupted" && isKnownToolName(toolName)) {
+        // Only of our own tools is it known that the call did not run before the stop.
+        this.broker.markStopped(remoteRequest);
+      }
+      if (refusal) return refusal;
     }
     return isError ? "error" : "success";
   }
@@ -1246,7 +1271,7 @@ class ClusterSession {
       return {};
     } catch (error) {
       if (this.queryHandle !== handle) return {};
-      const message = error instanceof Error ? error.message : String(error);
+      const message = connectionError(error instanceof Error ? error.message : String(error));
       if (enabled) this.setRemoteState({ state: "off" });
       return { error: message };
     }
@@ -1273,7 +1298,10 @@ class ClusterSession {
     if (this.remoteControl.state === "off") return;
     const { url } = this.remoteControl;
     if (state === "failed" || state === "disconnected") {
-      this.setRemoteState({ state: "off", error: detail || `Remote Control ended (${state}).` });
+      this.setRemoteState({
+        state: "off",
+        error: detail ? connectionError(detail) : `Remote Control ended (${state}).`,
+      });
     } else {
       this.setRemoteState({ state: state === "connected" ? "connected" : "connecting", url });
     }

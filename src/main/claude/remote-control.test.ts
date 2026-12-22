@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { approvalGuard, promptText, switchRemoteControl } from "./remote-control";
+import { approvalGuard, connectionError, promptText, switchRemoteControl } from "./remote-control";
 
 import type { Query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 
@@ -58,5 +58,14 @@ describe("promptText", () => {
     expect(text("<local-command-stdout>done</local-command-stdout>")).toBeUndefined();
     expect(text("This session is being continued from a previous conversation.")).toBeUndefined();
     expect(text([{ type: "text", text: "[Request interrupted by user for tool use]" }])).toBeUndefined();
+  });
+});
+
+describe("connectionError", () => {
+  it("replaces the hint at a log that the user does not have, and keeps any other error", () => {
+    expect(connectionError("Session creation failed \u2014 see debug log")).toBe(
+      "Could not connect to claude.ai (Session creation failed). Check the internet connection and try again.",
+    );
+    expect(connectionError("Not logged in")).toBe("Not logged in");
   });
 });

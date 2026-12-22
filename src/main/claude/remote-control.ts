@@ -71,6 +71,27 @@ export async function switchRemoteControl(handle: Query, enabled: boolean, name?
   return typeof url === "string" && url.startsWith("https://claude.ai/") ? url : undefined;
 }
 
+/**
+ * How a remote client ended an approval, from the `tool_use_result` of its
+ * call: Claude Code gives a stop this short text, and a denial the one that the
+ * model gets. `undefined` for a call that was approved, and for a text that
+ * another version of Claude Code writes.
+ */
+export function refusalOf(toolUseResult: unknown): "denied" | "interrupted" | undefined {
+  if (toolUseResult === "User rejected tool use") return "interrupted";
+  return typeof toolUseResult === "string" && toolUseResult.startsWith("Error: The user doesn't want to proceed")
+    ? "denied"
+    : undefined;
+}
+
+/** The error of a failed connection; the one Claude Code gives without a network names a log that the user does not have. */
+export function connectionError(message: string): string {
+  const cause = /^(.*?)\s*\W\s*see debug log\W*$/i.exec(message)?.[1];
+  return cause === undefined
+    ? message
+    : `Could not connect to claude.ai (${cause}). Check the internet connection and try again.`;
+}
+
 /** What Claude Code writes into the conversation by itself: a local command, the summary of a compaction, a stop. */
 const OWN_TEXT =
   /^(<(command-|local-command-|system-reminder)|This session is being continued from|\[Request interrupted by user)/;

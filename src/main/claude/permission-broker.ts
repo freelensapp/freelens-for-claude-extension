@@ -51,6 +51,8 @@ export class PermissionBroker {
   private mode: PermissionMode = "manual";
   private readonly pending = new Map<string, PendingPermission>();
   private readonly resolvedIds = new Set<string>();
+  /** The requests that the remote client ended, by the signal of their call. */
+  private readonly remoteRequests = new WeakMap<AbortSignal, string>();
 
   constructor(
     private readonly emit: (event: SessionEvent) => void,
@@ -177,10 +179,13 @@ export class PermissionBroker {
       this.pending.set(requestId, { resolve });
       if (signal) {
         // An answer from the remote client comes as an abort too, so no reason that calls it one.
-        const aborted = () =>
-          this.isRemote()
-            ? this.settle(requestId, "deny", undefined, { remote: true })
-            : this.settle(requestId, "deny", "aborted");
+        const aborted = () => {
+          if (!this.isRemote()) {
+            this.settle(requestId, "deny", "aborted");
+          } else if (this.settle(requestId, "deny", undefined, { remote: true }) === "settled") {
+            this.remoteRequests.set(signal, requestId);
+          }
+        };
         if (signal.aborted) aborted();
         else signal.addEventListener("abort", aborted, { once: true });
       }
@@ -195,6 +200,16 @@ export class PermissionBroker {
     if (result === "settled") return "ok";
     if (result === "already") return "already_resolved";
     return "not_found";
+  }
+
+  /** The request that the remote client ended, by an answer or a stop, for the signal of its call. */
+  remoteRequest(signal: AbortSignal): string | undefined {
+    return this.remoteRequests.get(signal);
+  }
+
+  /** Show a request that looked answered remotely as stopped, once the result of its call tells that it was. */
+  markStopped(requestId: string): void {
+    this.emit(sessionEvent("permission_resolved", { requestId, behavior: "deny", stopped: true }));
   }
 
   /** Deny every pending request (session ended, session disposed, etc.). */

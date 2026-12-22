@@ -5,7 +5,7 @@
  */
 
 import { Common } from "@freelensapp/extensions";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PreferencesStore } from "../../common/preferences-store";
 import { pendingPrompt } from "../api/pending-prompt";
@@ -69,6 +69,18 @@ describe("ChatView", () => {
     act(() => onEvent({ type: "conversation_reset", data: {} }));
     expect(screen.queryByText("Three nodes")).toBeNull();
     expect(screen.getByRole("button", { name: "Remote" })).toBeTruthy();
+  });
+
+  it("suggests the commands of the Remote Control dialog, which Claude Code does not list", () => {
+    PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+    render(<ChatView clusterId="cluster-a" client={fakeClient()} />);
+    const composer = screen.getByRole("textbox");
+    fireEvent.change(composer, { target: { value: "/r" } });
+    const suggestions = within(screen.getByRole("listbox")).getAllByRole("option");
+    expect(suggestions.map((option) => option.textContent)).toEqual(["/remote-control", "/rc"]);
+    fireEvent.change(composer, { target: { value: "/rc" } });
+    fireEvent.keyDown(composer, { key: "Enter" });
+    expect(screen.getByRole("dialog", { name: "Remote Control" })).toBeTruthy();
   });
 
   it("puts the prompt of a chip into the composer, where it can be changed before it is sent", async () => {
