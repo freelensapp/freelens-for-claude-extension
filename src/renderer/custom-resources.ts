@@ -5,9 +5,9 @@
 
 // The custom resources whose menu has "Ask Claude": the ones that the other
 // extensions of the freelensapp organization and the Istio extension of
-// nidiodolfini work with, and those of Argo CD and the Prometheus Operator. The
-// host shows a menu item only for a kind and API versions registered in
-// advance, so there is no entry for "any custom resource";
+// nidiodolfini work with, and those of Argo CD, the Prometheus Operator, GKE
+// Autopilot and EKS. The host shows a menu item only for a kind and API versions
+// registered in advance, so there is no entry for "any custom resource";
 // freelensapp/freelens#3467 asks for one, and replaces this list.
 
 interface CustomResourceGroup {
@@ -24,6 +24,16 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     kinds: ["ClusterResourceSet", "ClusterResourceSetBinding"],
   },
   { group: "argoproj.io", versions: ["v1alpha1"], kinds: ["Application", "ApplicationSet", "AppProject"] },
+  {
+    group: "auto.gke.io",
+    versions: ["v1"],
+    kinds: ["AllowlistedV2Workload", "AllowlistSynchronizer", "WorkloadAllowlist"],
+  },
+  { group: "auto.gke.io", versions: ["v1", "v1alpha1"], kinds: ["AllowlistedWorkload"] },
+  { group: "autoscaling.gke.io", versions: ["v1beta1"], kinds: ["AutoscalingMetric", "MultidimPodAutoscaler"] },
+  { group: "autoscaling.x-k8s.io", versions: ["v1", "v1beta1"], kinds: ["ProvisioningRequest"] },
+  { group: "autoscaling.x-k8s.io", versions: ["v1beta1"], kinds: ["CapacityQuota"] },
+  { group: "autoscaling.x-k8s.io", versions: ["v1beta1", "v1alpha1"], kinds: ["CapacityBuffer"] },
   { group: "barmancloud.cnpg.io", versions: ["v1"], kinds: ["ObjectStore"] },
   { group: "bootstrap.cluster.x-k8s.io", versions: ["v1beta2"], kinds: ["KubeadmConfig", "KubeadmConfigTemplate"] },
   {
@@ -31,6 +41,14 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     versions: ["v1"],
     kinds: ["Certificate", "CertificateRequest", "ClusterIssuer", "Issuer"],
   },
+  {
+    group: "cilium.io",
+    versions: ["v2"],
+    kinds: ["CiliumEndpoint", "CiliumIdentity", "CiliumLocalRedirectPolicy", "CiliumNode"],
+  },
+  { group: "cilium.io", versions: ["v2alpha1"], kinds: ["CiliumEndpointSlice"] },
+  { group: "cloud.google.com", versions: ["v1"], kinds: ["ComputeClass"] },
+  { group: "cloud.google.com", versions: ["v1", "v1beta1"], kinds: ["BackendConfig"] },
   {
     group: "cluster.x-k8s.io",
     versions: ["v1beta2"],
@@ -45,8 +63,22 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
   },
   { group: "controlplane.cluster.x-k8s.io", versions: ["v1beta2"], kinds: ["KubeadmControlPlane"] },
   { group: "controlplane.cluster.x-k8s.io", versions: ["v1alpha2"], kinds: ["KamajiControlPlane"] },
+  { group: "crd.k8s.amazonaws.com", versions: ["v1alpha1"], kinds: ["ENIConfig"] },
+  { group: "datalayer.gke.io", versions: ["v1"], kinds: ["GCPDataSource"] },
   { group: "digitalis.io", versions: ["v1"], kinds: ["ValsSecret"] },
   { group: "digitalis.io", versions: ["v1beta1"], kinds: ["DbSecret"] },
+  {
+    group: "eks.amazonaws.com",
+    versions: ["v1"],
+    kinds: ["IngressClassParams", "NodeClass", "SecurityGroupPolicy", "TargetGroupBinding"],
+  },
+  {
+    group: "eks.amazonaws.com",
+    versions: ["v1beta1"],
+    kinds: ["ClusterResourceOptimizationPolicy", "ResourceOptimization"],
+  },
+  { group: "eks.amazonaws.com", versions: ["v1alpha1"], kinds: ["CNINode", "NodeDiagnostic"] },
+  { group: "elbv2.k8s.aws", versions: ["v1beta1"], kinds: ["IngressClassParams", "TargetGroupBinding"] },
   { group: "eventing.keda.sh", versions: ["v1alpha1"], kinds: ["CloudEventSource", "ClusterCloudEventSource"] },
   { group: "extensions.istio.io", versions: ["v1alpha1"], kinds: ["WasmPlugin"] },
   {
@@ -61,11 +93,7 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     versions: ["v1"],
     kinds: ["FluxInstance", "FluxReport", "ResourceSet", "ResourceSetInputProvider"],
   },
-  {
-    group: "gateway.networking.k8s.io",
-    versions: ["v1"],
-    kinds: ["GRPCRoute", "ListenerSet", "TLSRoute"],
-  },
+  { group: "gateway.networking.k8s.io", versions: ["v1"], kinds: ["GRPCRoute", "ListenerSet", "TLSRoute"] },
   {
     group: "gateway.networking.k8s.io",
     versions: ["v1", "v1beta1"],
@@ -79,10 +107,14 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     kinds: ["XBackend", "XBackendTrafficPolicy", "XMesh", "XTelemetryPolicy"],
   },
   { group: "gpu.kubeswift.io", versions: ["v1alpha1"], kinds: ["SwiftGPUNode", "SwiftGPUProfile"] },
+  { group: "ha.gke.io", versions: ["v1"], kinds: ["HighAvailabilityApplication"] },
   { group: "helm.toolkit.fluxcd.io", versions: ["v2", "v2beta2", "v2beta1"], kinds: ["HelmRelease"] },
+  { group: "hub.gke.io", versions: ["v1"], kinds: ["Membership"] },
   { group: "image.kubeswift.io", versions: ["v1alpha1"], kinds: ["SwiftImage"] },
   { group: "image.toolkit.fluxcd.io", versions: ["v1", "v1beta2"], kinds: ["ImagePolicy", "ImageRepository"] },
   { group: "image.toolkit.fluxcd.io", versions: ["v1", "v1beta2", "v1beta1"], kinds: ["ImageUpdateAutomation"] },
+  { group: "inference.networking.k8s.io", versions: ["v1"], kinds: ["InferencePool"] },
+  { group: "internal.autoscaling.gke.io", versions: ["v1"], kinds: ["CapacityRequest"] },
   { group: "ipam.cluster.x-k8s.io", versions: ["v1beta2"], kinds: ["IPAddress", "IPAddressClaim"] },
   { group: "kafka.strimzi.io", versions: ["v1beta2"], kinds: ["Kafka"] },
   { group: "kamaji.clastix.io", versions: ["v1alpha1"], kinds: ["DataStore", "TenantControlPlane"] },
@@ -110,14 +142,59 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     versions: ["v1"],
     kinds: ["Alertmanager", "PodMonitor", "Probe", "Prometheus", "PrometheusRule", "ServiceMonitor", "ThanosRuler"],
   },
-  { group: "monitoring.coreos.com", versions: ["v1alpha1"], kinds: ["PrometheusAgent", "ScrapeConfig"] },
   { group: "monitoring.coreos.com", versions: ["v1beta1", "v1alpha1"], kinds: ["AlertmanagerConfig"] },
-  { group: "networking.istio.io", versions: ["v1alpha3"], kinds: ["EnvoyFilter"] },
+  { group: "monitoring.coreos.com", versions: ["v1alpha1"], kinds: ["PrometheusAgent", "ScrapeConfig"] },
+  { group: "monitoring.googleapis.com", versions: ["v1"], kinds: ["ClusterNodeMonitoring"] },
+  {
+    group: "monitoring.googleapis.com",
+    versions: ["v1", "v1alpha1"],
+    kinds: ["ClusterPodMonitoring", "ClusterRules", "GlobalRules", "OperatorConfig", "PodMonitoring", "Rules"],
+  },
+  {
+    group: "networking.gke.io",
+    versions: ["v1"],
+    kinds: [
+      "EgressNATPolicy",
+      "GCPAgentGateway",
+      "GCPAuthzExtension",
+      "GCPAuthzPolicy",
+      "GCPBackendPolicy",
+      "GCPEdgeExtension",
+      "GCPGatewayPolicy",
+      "GCPHTTPFilter",
+      "GCPInferencePoolImport",
+      "GCPRoutingExtension",
+      "GCPTrafficDistributionPolicy",
+      "GCPTrafficExtension",
+      "GCPWasmPlugin",
+      "GKEIPRoute",
+      "GKENetworkParamSet",
+      "HealthCheckPolicy",
+      "L4LBConfig",
+      "LBPolicy",
+      "Network",
+      "NodeTopology",
+      "ServiceFunctionChain",
+      "TrafficSelector",
+    ],
+  },
+  { group: "networking.gke.io", versions: ["v1", "v1beta2", "v1beta1"], kinds: ["ManagedCertificate"] },
+  { group: "networking.gke.io", versions: ["v1", "v1beta1"], kinds: ["ServiceAttachment"] },
+  { group: "networking.gke.io", versions: ["v1beta1"], kinds: ["FrontendConfig", "ServiceNetworkEndpointGroup"] },
+  { group: "networking.gke.io", versions: ["v1alpha1"], kinds: ["NetworkLogging", "RedirectService"] },
   {
     group: "networking.istio.io",
     versions: ["v1", "v1beta1", "v1alpha3"],
     kinds: ["DestinationRule", "Gateway", "ServiceEntry", "Sidecar", "VirtualService", "WorkloadEntry"],
   },
+  { group: "networking.istio.io", versions: ["v1alpha3"], kinds: ["EnvoyFilter"] },
+  {
+    group: "networking.k8s.aws",
+    versions: ["v1alpha1"],
+    kinds: ["ApplicationNetworkPolicy", "ClusterNetworkPolicy", "ClusterPolicyEndpoint", "PolicyEndpoint"],
+  },
+  { group: "node.gke.io", versions: ["v1"], kinds: ["GCPResourceAllowlist"] },
+  { group: "nodemanagement.gke.io", versions: ["v1alpha1"], kinds: ["UpdateInfo"] },
   { group: "notification.toolkit.fluxcd.io", versions: ["v1"], kinds: ["Receiver"] },
   { group: "notification.toolkit.fluxcd.io", versions: ["v1", "v1beta3", "v1beta2"], kinds: ["Alert", "Provider"] },
   {
@@ -133,6 +210,7 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
       "RuntimeExtensionProvider",
     ],
   },
+  { group: "policy.networking.k8s.io", versions: ["v1alpha2"], kinds: ["ClusterNetworkPolicy"] },
   {
     group: "postgresql.cnpg.io",
     versions: ["v1"],
@@ -157,6 +235,12 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     versions: ["v1alpha1"],
     kinds: ["SwiftArtifactPlacement", "SwiftArtifactVerificationPolicy", "SwiftSandbox", "SwiftSandboxPool"],
   },
+  { group: "security.cloud.google.com", versions: ["v1"], kinds: ["GKEClusterTrustBundle"] },
+  {
+    group: "security.cloud.google.com",
+    versions: ["v1", "v1alpha1"],
+    kinds: ["TrustConfig", "WorkloadCertificateConfig"],
+  },
   {
     group: "security.istio.io",
     versions: ["v1", "v1beta1"],
@@ -168,7 +252,11 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     versions: ["v1alpha1"],
     kinds: ["SwiftRestore", "SwiftSnapshot", "SwiftSnapshotSchedule"],
   },
-  { group: "snapshot.storage.k8s.io", versions: ["v1"], kinds: ["VolumeSnapshot", "VolumeSnapshotClass"] },
+  {
+    group: "snapshot.storage.k8s.io",
+    versions: ["v1", "v1beta1"],
+    kinds: ["VolumeSnapshot", "VolumeSnapshotClass", "VolumeSnapshotContent"],
+  },
   { group: "source.extensions.fluxcd.io", versions: ["v1beta1"], kinds: ["ArtifactGenerator"] },
   { group: "source.toolkit.fluxcd.io", versions: ["v1"], kinds: ["ExternalArtifact", "GitRepository"] },
   {
@@ -198,6 +286,9 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     ],
   },
   { group: "velero.io", versions: ["v2alpha1"], kinds: ["DataDownload", "DataUpload"] },
+  { group: "vpcresources.k8s.aws", versions: ["v1beta1"], kinds: ["SecurityGroupPolicy"] },
+  { group: "vpcresources.k8s.aws", versions: ["v1alpha1"], kinds: ["CNINode"] },
+  { group: "warden.gke.io", versions: ["v1"], kinds: ["Audit"] },
 ];
 
 /** One entry per kind and group, in the form of a `kubeObjectMenuItems` registration. */

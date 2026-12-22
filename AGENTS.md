@@ -342,7 +342,8 @@ request goes to the new bridge.
   `kubeObjectMenuItems` once, when the extension is registered, so an item can neither match any custom resource nor
   follow the definitions of the cluster (freelensapp/freelens#3467). The list has the kinds that the other extensions of
   the freelensapp organization and nidiodolfini/freelens-istio-extension work with, at the versions they support, and
-  those of Argo CD and the Prometheus Operator; a kind or version missing from it has no item, and nothing reports that.
+  those of Argo CD, the Prometheus Operator, GKE Autopilot and EKS (`kubectl get crd` of a new cluster); a kind or version
+  missing from it has no item, and nothing reports that.
 - Kinds are not unique across API groups (`Cluster`, `Backup`, `Provider`, a Knative `Service`), so `ask-claude.ts` takes
   an object for a built-in kind only when its group has no dot or is one of `KUBERNETES_GROUPS`, and names any other with
   its API version in the prompt. The suffix `.k8s.io` proves nothing: `gateway.networking.k8s.io` is a custom group.

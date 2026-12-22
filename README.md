@@ -116,9 +116,10 @@ The menu entry is there for events and the built-in Kubernetes kinds, and for
 the custom resources that the other
 [Freelens extensions](https://github.com/freelensapp) work with, such as those
 of Flux, cert-manager, Gateway API, Istio, External Secrets, Cluster API,
-KEDA, Karpenter, CloudNativePG and Velero, and for those of Argo CD and the
-Prometheus Operator. Secrets have no entry, because Claude would read their
-values with the manifest. For any other object, ask in the chat.
+KEDA, Karpenter, CloudNativePG and Velero, and for those of Argo CD, the
+Prometheus Operator, Google Kubernetes Engine and Amazon EKS. Secrets have no
+entry, because Claude would read their values with the manifest. For any other
+object, ask in the chat.
 
 ### The command menu
 
