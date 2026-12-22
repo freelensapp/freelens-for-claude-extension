@@ -50,6 +50,61 @@ describe("ChatView", () => {
     expect(screen.getByText("Check rollout")).toBeTruthy();
   });
 
+  it("puts the prompt of a chip into the composer, where it can be changed before it is sent", async () => {
+    const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+    preferences.promptShortcuts = JSON.stringify([{ title: "Own", prompt: "My prompt" }]);
+    let onEvent: ((event: SessionEvent) => void) | undefined;
+    let onReset: (() => void) | undefined;
+    const sendMessage = vi.fn(async () => {});
+    const client = {
+      ...fakeClient(),
+      sendMessage,
+      streamEvents: vi.fn(
+        (_clusterId: string, handlers: { onOpen?: () => void; onEvent: (event: SessionEvent) => void }) => {
+          onEvent = handlers.onEvent;
+          // A stream that opens replays the chat from its start.
+          onReset = handlers.onOpen;
+          return () => {};
+        },
+      ),
+    } as unknown as BridgeClient;
+    render(<ChatView clusterId="cluster-a" client={client} />);
+    const composer = screen.getByPlaceholderText<HTMLTextAreaElement>(/^Write a message/);
+    const chip = (name: string) => screen.queryByRole("button", { name });
+
+    fireEvent.click(screen.getByText("Check cluster health"));
+    expect(composer.value).toMatch(/^Check the health of this cluster/);
+    expect(chip("Check cluster health")?.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByText("Own"));
+    expect(composer.value).toBe("My prompt");
+    fireEvent.click(screen.getByText("Own"));
+    expect(composer.value).toBe("");
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("Own"));
+    fireEvent.change(composer, { target: { value: "My prompt, changed" } });
+    expect(chip("Own")).toBeNull();
+    await act(async () => fireEvent.keyDown(composer, { key: "Enter" }));
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith("cluster-a", "My prompt, changed");
+
+    await act(async () => {
+      onEvent?.({ type: "user_message", data: { text: "My prompt, changed" } } as SessionEvent);
+      onEvent?.({ type: "status", data: { state: "idle" } });
+      onEvent?.({ type: "turn_complete", data: {} });
+    });
+    expect(chip("Own")).toBeTruthy();
+    expect(chip("Check cluster health")).toBeTruthy();
+
+    await act(async () => {
+      preferences.keepBuiltinShortcuts = false;
+    });
+    expect(chip("Check cluster health")).toBeNull();
+    expect(chip("Own")).toBeTruthy();
+    // A new chat shows them again.
+    await act(async () => onReset?.());
+    expect(chip("Check cluster health")).toBeTruthy();
+  });
+
   it("offers the YOLO mode only while the preference allows it", async () => {
     const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
     render(<ChatView clusterId="cluster-a" client={fakeClient()} />);

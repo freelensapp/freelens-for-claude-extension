@@ -240,6 +240,11 @@
   &:hover {
     background: var(--layoutTabsBackground, rgba(127, 127, 127, 0.18));
   }
+
+  &[aria-pressed="true"] {
+    border-color: var(--primary, #3d90ce);
+    background: color-mix(in srgb, var(--primary, #3d90ce) 18%, transparent);
+  }
 }
 
 // The composer: a single rounded container holding the textarea and, below it,

@@ -132,6 +132,7 @@ function makeManager(
     idleCompactionEnabled: true,
     idleCompactionTokens: 200_000,
     promptShortcuts: "[]",
+    keepBuiltinShortcuts: true,
     ...prefs,
   };
   const store: ChatSessionState = {

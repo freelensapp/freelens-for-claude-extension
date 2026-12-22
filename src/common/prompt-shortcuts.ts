@@ -7,25 +7,48 @@
 // prompts plus any user-defined entries parsed from the `promptShortcuts`
 // preference. Kept renderer-free so the parser can be unit-tested directly.
 
-/** A single quick-prompt chip: a short title and the prompt it sends. */
+/** A single quick-prompt chip: a short title and the prompt it puts into the composer. */
 export interface PromptShortcut {
   title: string;
   prompt: string;
 }
 
-/** The always-present built-in chips. */
+/**
+ * The built-in chips, about the whole cluster; the "Ask Claude" dialog has the
+ * questions about one object. As there, a question for a cause asks for a fix
+ * without applying it, and one about recent things says since when.
+ */
 export const BUILTIN_PROMPT_SHORTCUTS: readonly PromptShortcut[] = [
   {
-    title: "Cluster health",
-    prompt: "Give me an overall health check of this cluster: nodes, failing workloads, recent warning events.",
+    title: "Check cluster health",
+    prompt:
+      "Check the health of this cluster: node conditions, workloads that are not ready, and warning events of the " +
+      "last hour. Summarize the problems, the most serious first.",
   },
   {
-    title: "Failing pods",
-    prompt: "Find pods that are failing or restarting and explain why.",
+    title: "Why are pods failing?",
+    prompt:
+      "Find the pods that are crashing, restarting or pending. Group those with the same root cause, explain it, and " +
+      "suggest a fix, without applying it.",
   },
   {
-    title: "Recent warnings",
-    prompt: "Summarize recent warning events and what they mean.",
+    title: "What changed recently?",
+    prompt:
+      "What changed in this cluster in the last 24 hours? Look for rollouts, Helm releases, and objects created or " +
+      "updated, and point out what could have caused a problem.",
+  },
+  {
+    title: "Review capacity",
+    prompt:
+      "Review the capacity of this cluster: CPU and memory requests and limits against what the nodes can allocate, " +
+      "and workloads without requests. Start with a summary, then list only the most important findings.",
+  },
+  {
+    title: "Review security",
+    prompt:
+      "Review the security of the workloads in this cluster: privileged containers, containers that run as root, " +
+      "hostPath volumes, and RBAC bindings that grant too much. Do not read the values of Secrets. Start with a " +
+      "summary, then list only the most important findings.",
   },
 ];
 

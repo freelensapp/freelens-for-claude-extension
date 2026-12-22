@@ -454,6 +454,14 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
     setMenuIndex(0);
   };
 
+  /** Put the prompt of a chip into the composer, to be read or changed before it is sent; again takes it out. */
+  const pickShortcut = (prompt: string) => {
+    setInput(input === prompt ? "" : prompt);
+    // A prompt can be a slash command, which needs no completion.
+    setMenuDismissed(true);
+    textareaRef.current?.focus();
+  };
+
   const sendText = async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || workingRef.current) return;
@@ -733,10 +741,17 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
   const modes = PERMISSION_MODES.filter(
     (mode) => mode !== "yolo" || preferences.yoloModeEnabled || state.mode === mode,
   );
-  // Quick-prompt chips: the built-ins plus any user-defined entries. Shown only
-  // when the input is empty and no turn is in flight.
-  const shortcuts = [...BUILTIN_PROMPT_SHORTCUTS, ...parsePromptShortcuts(preferences.promptShortcuts)];
-  const showShortcuts = input.trim().length === 0 && !state.working;
+  // Quick-prompt chips: the built-ins plus any user-defined entries. They stay while the
+  // composer has the prompt of one of them, so that another can be picked instead.
+  const showBuiltins = preferences.keepBuiltinShortcuts || !state.items.some((item) => item.kind === "user");
+  const shortcuts = [
+    ...(showBuiltins ? BUILTIN_PROMPT_SHORTCUTS : []),
+    ...parsePromptShortcuts(preferences.promptShortcuts),
+  ];
+  const showShortcuts =
+    !state.working &&
+    shortcuts.length > 0 &&
+    (input.trim().length === 0 || shortcuts.some((shortcut) => shortcut.prompt === input));
 
   return (
     <div className={styles.chatView}>
@@ -855,7 +870,9 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
               key={`${index}-${shortcut.title}`}
               type="button"
               className={styles.chip}
-              onClick={() => void sendText(shortcut.prompt)}
+              title={shortcut.prompt}
+              aria-pressed={shortcut.prompt === input}
+              onClick={() => pickShortcut(shortcut.prompt)}
             >
               {shortcut.title}
             </button>

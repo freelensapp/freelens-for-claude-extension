@@ -42,6 +42,7 @@ export function PreferencesInput() {
   const [podLogsTailLines, setPodLogsTailLines] = useState(String(prefs.podLogsTailLines));
   const [mcpEnabled, setMcpEnabled] = useState(prefs.mcpEnabled);
   const [mcpConfiguration, setMcpConfiguration] = useState(prefs.mcpConfiguration);
+  const [keepBuiltinShortcuts, setKeepBuiltinShortcuts] = useState(prefs.keepBuiltinShortcuts);
   const [subagentsEnabled, setSubagentsEnabled] = useState(prefs.subagentsEnabled);
   const [yoloModeEnabled, setYoloModeEnabled] = useState(prefs.yoloModeEnabled);
   const [autoCompactWindow, setAutoCompactWindow] = useState(windowText(prefs.autoCompactWindow));
@@ -94,6 +95,11 @@ export function PreferencesInput() {
   const onMcpConfigurationChange = (value: string) => {
     setMcpConfiguration(value);
     prefs.mcpConfiguration = value;
+  };
+
+  const onKeepBuiltinShortcutsChange = (checked: boolean) => {
+    setKeepBuiltinShortcuts(checked);
+    prefs.keepBuiltinShortcuts = checked;
   };
 
   const onSubagentsEnabledChange = (checked: boolean) => {
@@ -291,7 +297,17 @@ export function PreferencesInput() {
           height={100}
         />
         <div className={styles.hint}>
-          JSON array of {'{ "title", "prompt" }'} shown as chips above the message input.
+          JSON array of {'{ "title", "prompt" }'} shown as chips above the message input. A click puts the prompt into
+          the input.
+        </div>
+      </div>
+
+      <div className={styles.field}>
+        <Switch checked={keepBuiltinShortcuts} onChange={onKeepBuiltinShortcutsChange}>
+          Keep built-in shortcuts during a chat
+        </Switch>
+        <div className={styles.hint}>
+          Turned off, they show only until the first message of a chat. Your own shortcuts are always shown.
         </div>
       </div>
 
