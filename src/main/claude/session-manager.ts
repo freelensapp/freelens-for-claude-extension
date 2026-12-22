@@ -44,7 +44,14 @@ import { buildAgents } from "./subagents";
 import { buildUsageResponse } from "./usage";
 import { readUserSettings } from "./user-settings";
 
-import type { McpServerConfig, ModelInfo, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type {
+  McpServerConfig,
+  ModelInfo,
+  Query,
+  SDKMessage,
+  SDKUserMessage,
+  Settings,
+} from "@anthropic-ai/claude-agent-sdk";
 
 import type { PreferencesState } from "../../common/preferences-store";
 import type { ChatSessionState } from "../../common/session-store";
@@ -571,6 +578,8 @@ class ClusterSession {
     const allowedTools = subagentsEnabled ? [...AUTO_ALLOWED_TOOL_NAMES, "Agent"] : AUTO_ALLOWED_TOOL_NAMES;
     const userSettings = readUserSettings();
     this.userSettingsModel = userSettings.model;
+    const { autoCompactWindow } = this.preferences;
+    const settings: Settings = { ...userSettings.settings, ...(autoCompactWindow > 0 ? { autoCompactWindow } : {}) };
     // The chat's model selector and the default model preference win over the
     // settings file, which a third-party provider can need for its model ids.
     const model = this.selectedModel ?? userSettings.model;
@@ -594,9 +603,10 @@ class ClusterSession {
         ...(subagentsEnabled ? { agents: buildAgents() } : {}),
         // No settings file is loaded: the user's permissions, hooks and plugins
         // stay out of the chat. Only the keys that select the API provider and
-        // authenticate to it are taken from the user's settings file.
+        // authenticate to it are taken from the user's settings file. The
+        // auto-compact window is read at the start only, so it is not changed later.
         settingSources: [],
-        ...(Object.keys(userSettings.settings).length > 0 ? { settings: userSettings.settings } : {}),
+        ...(Object.keys(settings).length > 0 ? { settings } : {}),
         // `env` can hold tokens, and the SDK's default puts the settings on the
         // command line, where every user of the machine can read them.
         settingsDelivery: "initialize",

@@ -287,9 +287,17 @@ where noted, changes apply to the next new chat.
 | MCP JSON configuration                   | empty `mcpServers`                                                         | Claude-Desktop-style JSON, applied at the next new chat                 |
 | Enable analysis subagent                 | on                                                                         | Allow delegation to the read-only `cluster-analyzer` subagent           |
 | Offer the YOLO mode                      | off                                                                        | Add a permission mode that never asks, not even before a deletion       |
+| Auto-compact window                      | empty (chosen by Claude Code)                                              | Context size, in tokens, near which a chat is compacted (min. 100000)   |
 | Compact idle conversations               | on                                                                         | Compact a long conversation left idle for about an hour; at once        |
 | Idle compaction threshold                | 200000                                                                     | Context size, in tokens, it starts from (at least 50000); at once       |
 | Prompt shortcuts                         | `[]`                                                                       | JSON array of `{ "title", "prompt" }` rendered as quick-prompt chips    |
+
+The **Auto-compact window** is capped at the context window of the model. The
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable takes precedence over it, in the
+environment as well as in the `env` block of `~/.claude/settings.json`. A
+window saved with `/autocompact` in a terminal does not apply to the chats. With
+a window near the **Idle compaction threshold** or below it, a conversation is
+compacted before it is long enough for the idle compaction.
 
 ## Security model
 

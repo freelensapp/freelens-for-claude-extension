@@ -125,6 +125,7 @@ function makeManager(
     mcpConfiguration: '{ "mcpServers": {} }',
     subagentsEnabled: true,
     yoloModeEnabled: false,
+    autoCompactWindow: 0,
     idleCompactionEnabled: true,
     idleCompactionTokens: 200_000,
     promptShortcuts: "[]",
@@ -240,6 +241,14 @@ describe("user settings of Claude Code", () => {
     // The settings can hold tokens, so they must not go on the command line.
     expect(options.settingsDelivery).toBe("initialize");
     expect(Object.keys(options.mcpServers)).toEqual(["freelens-kube"]);
+  });
+
+  it("adds the auto-compact window of the preferences to the settings", async () => {
+    writeFileSync(join(configDir, "settings.json"), JSON.stringify({ env: { A: "1" }, autoCompactWindow: 500_000 }));
+    await makeManager({ autoCompactWindow: 200_000 }).sendMessage("w0", "hello");
+    expect(sdk.queries.at(-1)?.options.settings).toEqual({ env: { A: "1" }, autoCompactWindow: 200_000 });
+    await makeManager().sendMessage("w1", "hello");
+    expect(sdk.queries.at(-1)?.options.settings).toEqual({ env: { A: "1" } });
   });
 
   it("starts the session without the file when it is not valid JSON", async () => {

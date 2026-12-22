@@ -6,7 +6,9 @@
 import { Renderer } from "@freelensapp/extensions";
 import { useState } from "react";
 import {
+  MIN_AUTO_COMPACT_WINDOW,
   MIN_IDLE_COMPACTION_TOKENS,
+  normalizeAutoCompactWindow,
   normalizeIdleCompactionTokens,
   PreferencesStore,
 } from "../../common/preferences-store";
@@ -21,6 +23,11 @@ function store(): PreferencesStore {
   return PreferencesStore.getInstanceOrCreate<PreferencesStore>();
 }
 
+/** The auto-compact window as the input shows it: empty for the one of Claude Code. */
+function windowText(tokens: number): string {
+  return tokens > 0 ? String(tokens) : "";
+}
+
 /** The preferences page body: all Freelens for Claude settings. */
 export function PreferencesInput() {
   const prefs = store();
@@ -33,6 +40,7 @@ export function PreferencesInput() {
   const [mcpConfiguration, setMcpConfiguration] = useState(prefs.mcpConfiguration);
   const [subagentsEnabled, setSubagentsEnabled] = useState(prefs.subagentsEnabled);
   const [yoloModeEnabled, setYoloModeEnabled] = useState(prefs.yoloModeEnabled);
+  const [autoCompactWindow, setAutoCompactWindow] = useState(windowText(prefs.autoCompactWindow));
   const [idleCompactionEnabled, setIdleCompactionEnabled] = useState(prefs.idleCompactionEnabled);
   const [idleCompactionTokens, setIdleCompactionTokens] = useState(String(prefs.idleCompactionTokens));
   const [promptShortcuts, setPromptShortcuts] = useState(prefs.promptShortcuts);
@@ -84,13 +92,20 @@ export function PreferencesInput() {
     prefs.yoloModeEnabled = checked;
   };
 
+  const onAutoCompactWindowBlur = () => {
+    // Only on blur: every number passes values below the lowest one while it is typed.
+    const tokens = normalizeAutoCompactWindow(Number.parseInt(autoCompactWindow, 10));
+    setAutoCompactWindow(windowText(tokens));
+    prefs.autoCompactWindow = tokens;
+  };
+
   const onIdleCompactionEnabledChange = (checked: boolean) => {
     setIdleCompactionEnabled(checked);
     prefs.idleCompactionEnabled = checked;
   };
 
   const onIdleCompactionTokensBlur = () => {
-    // Only on blur: every number passes values below the lowest one while it is typed.
+    // Only on blur, as above.
     const tokens = normalizeIdleCompactionTokens(Number.parseInt(idleCompactionTokens, 10));
     setIdleCompactionTokens(String(tokens));
     prefs.idleCompactionTokens = tokens;
@@ -197,6 +212,26 @@ export function PreferencesInput() {
         </Switch>
         <div className={styles.hint}>
           Lets Claude delegate deep read-only investigations to a separate context. Applied at the next new chat.
+        </div>
+      </div>
+
+      <div className={styles.field}>
+        <SubTitle title="Auto-compact window" />
+        <Input
+          theme="round-black"
+          type="number"
+          // No `min`: the host validates an empty input as 0, so `auto` would show as an invalid number.
+          step={10_000}
+          placeholder="auto"
+          value={autoCompactWindow}
+          onChange={setAutoCompactWindow}
+          onBlur={onAutoCompactWindowBlur}
+          className={styles.number}
+        />
+        <div className={styles.hint}>
+          Context size, in tokens, near which Claude Code replaces the conversation with a summary. Leave empty for the
+          size Claude Code picks for the model. The lowest value is {MIN_AUTO_COMPACT_WINDOW}. Applied at the next new
+          chat.
         </div>
       </div>
 
