@@ -15,9 +15,10 @@ interface OnboardingProps {
 
 const INSTALL_URL = "https://code.claude.com";
 
-/** Shown when Claude Code is not detected on the machine. */
+/** Shown when Claude Code is not detected on the machine, or is too old. */
 export function Onboarding({ status, onRecheck }: OnboardingProps) {
   const [checking, setChecking] = useState(false);
+  const outdated = status.claudeCode.version !== undefined;
 
   const recheck = async () => {
     setChecking(true);
@@ -36,7 +37,7 @@ export function Onboarding({ status, onRecheck }: OnboardingProps) {
   return (
     <div className={styles.onboarding}>
       <div className={styles.card}>
-        <h2>Claude Code is required</h2>
+        <h2>{outdated ? "A newer Claude Code is required" : "Claude Code is required"}</h2>
         <p>
           This extension is a frontend to your own Claude Code installation. It does not handle any credentials: sign-in
           is whatever you configured in Claude Code.
@@ -54,9 +55,18 @@ export function Onboarding({ status, onRecheck }: OnboardingProps) {
         </ul>
         {status.claudeCode.error ? <p className={styles.error}>{status.claudeCode.error}</p> : null}
 
-        <h3>How to install</h3>
+        <h3>{outdated ? "How to update" : "How to install"}</h3>
         <p>
-          Install Claude Code, then run <code>claude</code> once in a terminal to log in. See{" "}
+          {outdated ? (
+            <>
+              Run <code>claude update</code> in a terminal, or update it with the package manager that installed it.
+            </>
+          ) : (
+            <>
+              Install Claude Code, then run <code>claude</code> once in a terminal to log in.
+            </>
+          )}{" "}
+          See{" "}
           <a href={INSTALL_URL} onClick={openInstall}>
             {INSTALL_URL}
           </a>

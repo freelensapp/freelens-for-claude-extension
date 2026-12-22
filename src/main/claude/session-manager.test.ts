@@ -229,6 +229,8 @@ describe("user settings of Claude Code", () => {
       env: { CLAUDE_CODE_USE_BEDROCK: "1", AWS_REGION: "eu-central-1" },
       awsAuthRefresh: "aws sso login",
     });
+    // The settings can hold tokens, so they must not go on the command line.
+    expect(options.settingsDelivery).toBe("initialize");
     expect(Object.keys(options.mcpServers)).toEqual(["freelens-kube"]);
   });
 

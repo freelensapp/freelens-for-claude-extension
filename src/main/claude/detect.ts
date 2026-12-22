@@ -11,10 +11,18 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
+/**
+ * The oldest Claude Code the extension runs. Older ones cannot take the
+ * settings of a session over stdin (`settingsDelivery: "initialize"`), only on
+ * the command line, where every user of the machine can read them.
+ */
+export const MINIMUM_CLAUDE_CODE_VERSION = "2.1.327";
+
 /** Outcome of locating and validating the user's Claude Code installation. */
 export interface DetectionResult {
   found: boolean;
   path?: string;
+  /** Set with `found: false` too, when the installation is too old. */
   version?: string;
   error?: string;
 }
@@ -63,6 +71,32 @@ function defaultDeps(): DetectDeps {
 export function parseVersion(output: string): string | undefined {
   const match = output.match(/\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?/);
   return match ? match[0] : undefined;
+}
+
+/**
+ * Whether a version is at least the minimum. An unknown version passes: an old
+ * Claude Code then fails at startup and still gets no settings on its command line.
+ */
+export function isSupportedVersion(version: string | undefined): boolean {
+  if (!version) return true;
+  const actual = version.split(/[-+]/)[0].split(".").map(Number);
+  const minimum = MINIMUM_CLAUDE_CODE_VERSION.split(".").map(Number);
+  for (const [index, part] of minimum.entries()) {
+    if (actual[index] !== part) return actual[index] > part;
+  }
+  return true;
+}
+
+/** The result for a Claude Code that runs: found, or too old to use. */
+function resultForVersion(path: string, output: string): DetectionResult {
+  const version = parseVersion(output);
+  if (isSupportedVersion(version)) return { found: true, path, version };
+  return {
+    found: false,
+    path,
+    version,
+    error: `Claude Code ${version} at "${path}" is too old. The extension needs ${MINIMUM_CLAUDE_CODE_VERSION} or newer.`,
+  };
 }
 
 const isWindows = process.platform === "win32";
@@ -126,7 +160,7 @@ export async function detectClaudeCode(
     }
     try {
       const output = await deps.runVersion(trimmedOverride);
-      return { found: true, path: trimmedOverride, version: parseVersion(output) };
+      return resultForVersion(trimmedOverride, output);
     } catch {
       return {
         found: false,
@@ -138,22 +172,24 @@ export async function detectClaudeCode(
 
   const candidates = candidatePaths(deps.env);
   let firstFoundPath: string | undefined;
+  let outdated: DetectionResult | undefined;
 
   for (const candidate of candidates) {
     if (!(await deps.isExecutable(candidate))) continue;
     firstFoundPath = firstFoundPath ?? candidate;
     try {
       const output = await deps.runVersion(candidate);
-      return {
-        found: true,
-        path: candidate,
-        version: parseVersion(output),
-      };
+      const result = resultForVersion(candidate, output);
+      if (result.found) return result;
+      // Too old; a later candidate can be a newer install.
+      outdated = outdated ?? result;
     } catch {
       // The file exists but did not run; keep searching in case a later
       // candidate is a working install.
     }
   }
+
+  if (outdated) return outdated;
 
   if (firstFoundPath) {
     return {

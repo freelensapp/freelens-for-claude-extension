@@ -138,7 +138,7 @@ src/
   main/
     index.ts               # onActivate: start bridge + stores (incl. preferences); onDeactivate: stop it
     claude/
-      detect.ts            # locate Claude Code binary (or validate an explicit path override), read version
+      detect.ts            # locate Claude Code binary (or validate an explicit path override), read version, refuse one below MINIMUM_CLAUDE_CODE_VERSION
       session-manager.ts   # session lifecycle (one shared start for concurrent callers), resume, transcript, usage/context/compaction, model, retry, pod-logs gating, user MCP + subagent wiring, thinking + local-command + nested tool events, tool result outcome (denied by toolUseID, interrupted by open calls at Stop), turn_stopped for a turn the user stopped
       context.ts           # buildContextResponse: shape SDK getContextUsage() into ClusterContextResponse (drops free-space category)
       permission-broker.ts # permission modes + approval request/resolve (mutating + consent-required reads + external MCP tools); pending approvals resolved as stopped on Stop, calls the mode allowed as automatic
@@ -251,6 +251,18 @@ and its authentication. A missing file gives nothing; an unreadable or
 invalid one gives nothing and logs one warning. Never log the file's values:
 `env` carries tokens and keys, and the JSON parser's message quotes the
 text around the error.
+
+The settings go to Claude Code over stdin (`settingsDelivery: "initialize"`).
+The SDK's default, `argv`, puts them in one `--settings` argument, and every
+user of the machine can read the arguments of a process, so the tokens in `env`
+would show in a process list; nothing fails when the option is missing but one
+deprecation warning. Claude Code reads settings from stdin since 2.1.327, which
+is `MINIMUM_CLAUDE_CODE_VERSION` in `detect.ts`: an older one exits at startup
+with an unknown option, so detection refuses it, and the onboarding panel asks
+for the update. Do not fall back to `argv` for an older version. The user's MCP
+servers, whose `env` and `headers` hold tokens too, go over stdin by the SDK's
+default (`mcpServersDelivery`), which needs 2.1.326. Raise the minimum when an
+SDK option needs a newer Claude Code.
 
 The permission mode of a chat (`PERMISSION_MODES` in `protocol.ts`) is
 decided by `PermissionBroker` alone; the SDK always runs in its `default`
