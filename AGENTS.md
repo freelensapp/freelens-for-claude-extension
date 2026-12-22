@@ -342,9 +342,11 @@ request goes to the new bridge.
   `kubeObjectMenuItems` once, when the extension is registered, so an item can neither match any custom resource nor
   follow the definitions of the cluster (freelensapp/freelens#3467). The list has the kinds that the other extensions of
   the freelensapp organization and nidiodolfini/freelens-istio-extension work with, at the versions they support, and
-  those of Argo CD, Calico, Cilium, the Prometheus Operator, Traefik, GKE Autopilot and EKS (`kubectl get crd` of a new
-  cluster) and AKS (the repositories of its components and add-ons); a kind or version missing from it has no item, and
-  nothing reports that.
+  those of the other projects that `README.md` names, from the definitions in their repositories, or for GKE Autopilot, EKS
+  and k3s from `kubectl get crd` of a new cluster. A repository serves only the versions of its latest release: Strimzi
+  has `v1` alone there, and `v1beta2` before 1.0, so check what older releases serve. A kind or version missing from the
+  list has no item, and nothing reports that. The kinds of Gatekeeper's constraints and of Crossplane's managed and
+  composite resources are defined in the cluster, so the list cannot have them.
 - Kinds are not unique across API groups (`Cluster`, `Backup`, `Provider`, a Knative `Service`), so `ask-claude.ts` takes
   an object for a built-in kind only when its group has no dot or is one of `KUBERNETES_GROUPS`, and names any other with
   its API version in the prompt. The suffix `.k8s.io` proves nothing: `gateway.networking.k8s.io` is a custom group.
