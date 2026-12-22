@@ -31,6 +31,15 @@ function LineProgress({ value, max }: { value: number; max?: number }) {
   return React.createElement("div", { "data-line-progress": `${value}/${max ?? 100}` });
 }
 
+// Minimal stand-ins for the host dialog, which renders its children only while
+// it is open, and for the host button with a label.
+function Dialog({ isOpen, children }: { isOpen?: boolean; children?: React.ReactNode }) {
+  return isOpen ? React.createElement(React.Fragment, null, children) : null;
+}
+function Button({ label, disabled, onClick }: { label?: string; disabled?: boolean; onClick?: () => void }) {
+  return React.createElement("button", { type: "button", disabled, onClick }, label);
+}
+
 // Singletons of the stand-ins below, one per class, as in the host.
 // `resetInstance()` drops one between tests.
 const instances = new Map<unknown, unknown>();
@@ -66,6 +75,8 @@ export const Renderer = {
     getActiveCluster: vi.fn<() => { id: string } | undefined>(() => undefined),
   },
   Component: {
+    Button,
+    Dialog,
     Icon,
     LineProgress,
     MonacoEditor,

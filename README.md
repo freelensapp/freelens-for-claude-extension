@@ -74,9 +74,9 @@ You can also build and pack the extension yourself — see
    the page.
 4. Send your first message — either a quick-prompt chip (for example
    "Cluster health") or free text.
-5. From any resource list you can also right-click a Pod, Deployment,
+5. From any resource list you can also open the menu of a Pod, Deployment,
    DaemonSet, StatefulSet, Service, Node, or Event and choose **Ask
-   Claude** to open the chat pre-filled with a prompt about that object.
+   Claude** (see below).
 
 ## Features
 
@@ -95,6 +95,22 @@ You can also build and pack the extension yourself — see
   turn will use; clicking one opens its dialog.
 - Context compaction, automatic or on demand, with a notice in the
   transcript when it happens.
+
+### Ask Claude about an object
+
+**Ask Claude** in the menu of an object, or in the toolbar of its details,
+opens a dialog that puts the prompt together:
+
+- **Suggested questions** for that kind of object, such as "Why is it
+  crashing?"; the question can be edited or replaced.
+- **Context to read**: what Claude looks at before it answers, such as the
+  manifest, events, pod logs, rollout history and related objects.
+- **Time range** of the events, logs and rollouts.
+- **Preview prompt** shows the prompt as it will be sent.
+
+The prompt names what to read, and Claude reads it with its own tools, so the
+permission mode applies as usual. When Claude is still answering in the chat,
+the prompt waits in the message box for you to send it.
 
 ### The command menu
 

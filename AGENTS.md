@@ -132,6 +132,7 @@ src/
     bridge-store.ts        # ExtensionStore: bridge port synced main -> renderer (token always empty); IPC channel + BridgeConnection type
     session-store.ts       # ChatSessionStore: per-cluster sessionId + permission mode + model
     preferences-store.ts   # PreferencesStore: pod logs, agent rules, path override, default model, MCP config, subagents, prompt shortcuts
+    ask-claude.ts          # questions, context sources and the prompt of the "Ask Claude" dialog (renderer-free)
     prompt-shortcuts.ts    # built-in quick-prompt chips + parser for the promptShortcuts preference (renderer-free)
     protocol.ts            # shared request/response and SSE event types (usage, context, compaction, model, retry, thinking, local command output, tool_progress, tool result outcome, turn_stopped, parentCallId, mcp/slash meta); ClusterUsageResponse (/usage dialog data), ClusterContextResponse (/context donut data)
   main/
@@ -171,11 +172,12 @@ src/
       kubectl.ts           # freelens_kubectl tool (argv contract, the cluster terminal's kubectl, spawned via cli-exec)
       helm.ts              # freelens_helm tool (argv contract, the cluster terminal's helm, spawned via cli-exec)
   renderer/
-    index.tsx              # clusterPages, clusterPageMenus, appPreferences, kubeObjectMenuItems (menuItemFor)
+    index.tsx              # clusterPages, clusterPageMenus, clusterFrameComponents ("Ask Claude" dialog), appPreferences, kubeObjectMenuItems (menuItemFor)
     api/
       bridge-client.ts     # fetch wrapper + SSE reader; token from BridgeIpc once per port, in memory; resolvePermission, setPermissionMode, setModel, retry, getUsage, getContext
       bridge-ipc.ts        # BridgeIpc (Renderer.Ipc): asks main for the bridge connection
-      pending-prompt.ts    # module-scoped handoff between "Ask Claude" menu entries and the chat page
+      ask-claude-dialog-state.ts # observable target of the "Ask Claude" dialog, set by the menu entries
+      pending-prompt.ts    # module-scoped handoff between the "Ask Claude" dialog and the chat page
     components/
       chat-page.tsx        # page (observer of BridgeStore): onboarding gate or chat view
       chat-view.tsx        # observer of PreferencesStore: transcript + input + status strip (context donut / token counter, model + effort badges, mode selector, model catalog fetched again while missing, retry, Stopped line, slash popup, shortcut chips, reasoning fold, nested tool cards, command menu)
@@ -187,7 +189,8 @@ src/
       tool-card.tsx        # collapsible tool call/result card; outcome icon (red header for an error, neutral denied/stopped, text fallback for old transcripts); kubectl preparation line of kubectl/helm calls (LineProgress, bytesToUnits)
       permission-dialog.tsx # inline approval card (proposed YAML, backup, diff; Approved / Denied in color, neutral Stopped / Auto-approved)
       code-viewer.tsx      # read-only code block in the host's MonacoEditor, with language label and copy button
-      menu-entry.tsx       # "Ask Claude" kube object menu item, generic over the host's model class
+      menu-entry.tsx       # "Ask Claude" kube object menu item, generic over the host's model class; opens the dialog
+      ask-claude-dialog.tsx # "Ask Claude" dialog in the host's Dialog: question, context to read, time range, preview
       preferences.tsx      # preferences page body + hint (incl. MCP switch/textarea, subagent toggle, shortcuts textarea)
       markdown.tsx         # react-markdown wrapper (code blocks, links)
       onboarding.tsx       # Claude Code missing / not detected panel
@@ -327,6 +330,11 @@ request goes to the new bridge.
   `createAskClaudeMenuItem` gets the concrete object (`KubeEvent#message` without a cast). A menu item's props are
   `Common.Types.KubeObjectMenuItemProps<K>`: `object` and `toolbar`, which is all the host passes; not
   `Renderer.Component.KubeObjectMenuProps`, the props of the host's whole menu.
+- An "Ask Claude" item opens `AskClaudeDialog`, a `clusterFrameComponents` entry, because the item is unmounted with its
+  menu. The prompt names what Claude is to read and carries no cluster data: the reads go through the tools, and so
+  through the permission mode, and nothing has to be redacted. `ChatView` takes the prompt only after the first `status`
+  event of its stream, as a chat that has just opened does not know yet whether a turn is running; during a turn the
+  prompt goes to the composer.
 - Components import their CSS module for the class names only, with no `?inline` import and no `<style>` tag; the rules
   reach the page through `renderer.css` (see "CSS").
 - SCSS modules get TypeScript declarations (`*.module.d.scss.ts`), written during the renderer build (see

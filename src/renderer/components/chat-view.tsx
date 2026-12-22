@@ -4,6 +4,7 @@
  */
 
 import { Common, Renderer } from "@freelensapp/extensions";
+import { reaction } from "mobx";
 import { observer } from "mobx-react";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { PreferencesStore } from "../../common/preferences-store";
@@ -457,6 +458,10 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
   const sendText = async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || workingRef.current) return;
+    await postMessage(trimmed);
+  };
+
+  const postMessage = async (trimmed: string) => {
     try {
       await client.sendMessage(clusterId, trimmed);
     } catch (error) {
@@ -520,17 +525,40 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
 
   useEffect(() => {
     dispatch({ type: "reset" });
+    // A prompt handed off by the "Ask Claude" dialog is sent, or left in the
+    // composer when a turn is running. Whether one is, a stream says in its
+    // first event, `status`, so the prompt waits for that.
+    let statusKnown = false;
+    const takePrompt = (working: boolean) => {
+      const prompt = pendingPrompt.consume();
+      if (!prompt) return;
+      if (working) setInput((draft) => (draft.trim() ? `${draft}\n\n${prompt}` : prompt));
+      else void postMessage(prompt);
+    };
     const close = client.streamEvents(clusterId, {
       onOpen: () => {
+        statusKnown = false;
         dispatch({ type: "reset" });
         loadModels();
-        // Pick up an "Ask Claude" prompt handed off by a kube object menu entry.
-        const prompt = pendingPrompt.consume();
-        if (prompt) void sendText(prompt);
       },
-      onEvent: (event) => dispatch(event),
+      onEvent: (event) => {
+        dispatch(event);
+        if (event.type === "status" && !statusKnown) {
+          statusKnown = true;
+          takePrompt(event.data.state === "working");
+        }
+      },
     });
-    return close;
+    const stopWaiting = reaction(
+      () => pendingPrompt.isSet,
+      (isSet) => {
+        if (isSet && statusKnown) takePrompt(workingRef.current);
+      },
+    );
+    return () => {
+      stopWaiting();
+      close();
+    };
   }, [clusterId, client, epoch]);
 
   // Stick-to-bottom: only follow new content when the user is already parked
@@ -560,6 +588,8 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
     el.style.height = "auto";
     const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight) || 20;
     el.style.height = `${Math.min(el.scrollHeight, lineHeight * MAX_TEXTAREA_HEIGHT)}px`;
+    // The transcript shrinks as the composer grows, and no scroll event tells.
+    if (atBottom) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [input]);
 
   const newChat = async () => {
