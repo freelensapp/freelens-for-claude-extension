@@ -69,6 +69,22 @@ describe("ChatPage", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("asks to update a Claude Code that is too old", async () => {
+    const error = "Claude Code 2.1.0 is too old.";
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ ready: true, claudeCode: { found: false, version: "2.1.0", error } }), {
+        status: 200,
+      }),
+    );
+    vi.mocked(ipc.invoke).mockResolvedValue({ port: 4545, token: "secret" });
+    BridgeStore.getInstanceOrCreate<BridgeStore>().setPort(4545);
+    render(<ChatPage />);
+
+    expect(await screen.findByText("A newer Claude Code is required")).toBeTruthy();
+    expect(screen.getByText(error)).toBeTruthy();
+    expect(screen.getByText("claude update")).toBeTruthy();
+  });
+
   it("stays not ready when main refuses the frame", async () => {
     vi.mocked(ipc.invoke).mockResolvedValue(null);
     BridgeStore.getInstanceOrCreate<BridgeStore>().setPort(4444);

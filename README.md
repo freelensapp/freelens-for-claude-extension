@@ -34,9 +34,10 @@ affiliation with Anthropic.
 - **Freelens >= 2.2.0.** The extension uses the Freelens v2 extension API
   and does not load in an earlier release. Its continuous integration
   installs and smoke-tests it against a Freelens build with that API.
-- **Claude Code installed and logged in.** The extension drives the Claude
-  Code binary found on your `PATH` (or at a path you set in preferences).
-  Install it and run `claude` once in a terminal to authenticate.
+- **Claude Code >= 2.1.327, installed and logged in.** The extension drives
+  the Claude Code binary found on your `PATH` (or at a path you set in
+  preferences). Install it and run `claude` once in a terminal to
+  authenticate.
 - Every Claude Code authentication method is inherited unchanged —
   subscription login, `ANTHROPIC_API_KEY`, Amazon Bedrock, Google Vertex,
   Claude Platform on AWS, Microsoft Foundry, or an LLM gateway. The
@@ -68,10 +69,10 @@ You can also build and pack the extension yourself — see
 
 1. Open a cluster in Freelens.
 2. Choose **Freelens for Claude** in the cluster's side menu.
-3. If Claude Code is not detected, an onboarding panel explains what is
-   missing. Install Claude Code and log in, or point the extension at the
-   binary with the **Claude Code executable path** preference, then reopen
-   the page.
+3. If Claude Code is not detected or is too old, an onboarding panel explains
+   what is missing. Install or update Claude Code and log in, or point the
+   extension at the binary with the **Claude Code executable path**
+   preference, then reopen the page.
 4. Send your first message — either a quick-prompt chip (for example
    "Cluster health") or free text.
 5. From any resource list you can also open the menu of a Pod, Deployment,
@@ -299,7 +300,8 @@ where noted, changes apply to the next new chat.
   `modelOverrides`, `apiKeyHelper`, `awsAuthRefresh`,
   `awsCredentialExport`, `gcpAuthRefresh`, `proxyAuthHelper`), plus `model`
   as the default of a chat that has no model selected. The file is read
-  when a session starts, so a change applies to the next new chat.
+  when a session starts, so a change applies to the next new chat. The
+  keys reach Claude Code over its standard input, not on its command line.
 - The permission broker is the single gate for every mutating,
   consent-gated, and external tool call.
 - `kubectl`/`helm` argv is validated: `--kubeconfig`, `--context`, and
@@ -320,6 +322,8 @@ otherwise send.
 - **Claude Code not detected.** Ensure the `claude` binary is on the `PATH`
   Freelens sees, or set an absolute path in the **Claude Code executable
   path** preference, then reopen the chat page.
+- **A newer Claude Code is required.** Run `claude update`, or update it with
+  the package manager that installed it, then press **Check again**.
 - **Not logged in.** Run `claude` in a terminal and complete
   authentication; the extension inherits that session. With a third-party
   provider (Bedrock, Vertex, Claude Platform on AWS, Foundry, a gateway)

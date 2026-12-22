@@ -487,7 +487,8 @@ class ClusterSession {
     if (!claudeCodePath) {
       this.emit(
         sessionEvent("error", {
-          message: 'Claude Code was not found. Install it and run "claude" once to log in, then try again.',
+          message:
+            'Claude Code was not found, or is too old. Install or update it, run "claude" once to log in, then try again.',
           kind: "not_found",
         }),
       );
@@ -556,6 +557,9 @@ class ClusterSession {
         // authenticate to it are taken from the user's settings file.
         settingSources: [],
         ...(Object.keys(userSettings.settings).length > 0 ? { settings: userSettings.settings } : {}),
+        // `env` can hold tokens, and the SDK's default puts the settings on the
+        // command line, where every user of the machine can read them.
+        settingsDelivery: "initialize",
         includePartialMessages: true,
         canUseTool: (toolName, input, extra) => this.canUseTool(toolName, input, extra),
         ...(resume ? { resume } : {}),

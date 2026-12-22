@@ -17,6 +17,7 @@ export interface StatusResponse {
   claudeCode: {
     found: boolean;
     path?: string;
+    /** Set with `found: false` too, when the installation is too old. */
     version?: string;
     error?: string;
   };
