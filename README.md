@@ -99,10 +99,9 @@ You can also build and pack the extension yourself — see
   hour is compacted too, shortly before its prompt cache expires, so that
   the next message does not pay for the whole history again. This needs the
   one-hour prompt cache, which Claude Code uses on a Claude subscription
-  within the included usage, or when `promptCacheTtl` or
-  `CLAUDE_CODE_PROMPT_CACHE_TTL` asks for it; for the chats, set the variable
-  in the `env` block of `~/.claude/settings.json`. The compaction itself uses
-  some tokens; turn it off, or change the size it starts from, in the
+  within the included usage; otherwise set `CLAUDE_CODE_PROMPT_CACHE_TTL` to
+  `1h` in the `env` block of `~/.claude/settings.json`. The compaction itself
+  uses some tokens; turn it off, or change the size it starts from, in the
   preferences.
 
 ### Ask Claude about an object
