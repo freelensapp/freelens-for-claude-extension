@@ -121,6 +121,7 @@ function makeManager(
     basePromptEnabled: false,
     basePrompt: "",
     customAgentRules: "",
+    clusterRules: {},
     claudeCodePath: "",
     defaultModel: "",
     mcpEnabled: false,
@@ -179,6 +180,16 @@ describe("query options", () => {
     const { append } = sdk.queries.at(-1)?.options.systemPrompt ?? {};
     expect(append).toContain('You are operating on the Kubernetes cluster "test-cluster"');
     expect(append).not.toContain("You look after");
+  });
+});
+
+describe("cluster rules", () => {
+  it("reach the chat of their cluster only", async () => {
+    const manager = makeManager({ clusterRules: { prod: "Never scale here." } });
+    await manager.sendMessage("prod", "hello");
+    expect(sdk.queries.at(-1)?.options.systemPrompt.append).toContain("Never scale here.");
+    await manager.sendMessage("test", "hello");
+    expect(sdk.queries.at(-1)?.options.systemPrompt.append).not.toContain("Never scale here.");
   });
 });
 

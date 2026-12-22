@@ -619,7 +619,12 @@ class ClusterSession {
         systemPrompt: {
           type: "preset",
           preset: "claude_code",
-          append: buildPromptAppend(basePromptEnabled ? basePrompt : "", customAgentRules, client.clusterName),
+          append: buildPromptAppend({
+            basePrompt: basePromptEnabled ? basePrompt : "",
+            rules: customAgentRules,
+            clusterRules: this.preferences.clusterRules[this.clusterId] ?? "",
+            clusterName: client.clusterName,
+          }),
         },
       },
     });

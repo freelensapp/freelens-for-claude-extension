@@ -3,7 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
-import { Renderer } from "@freelensapp/extensions";
+import { Common, Renderer } from "@freelensapp/extensions";
 import { computed } from "mobx";
 import { BridgeStore } from "../common/bridge-store";
 import { PreferencesStore } from "../common/preferences-store";
@@ -11,6 +11,7 @@ import { BridgeIpc } from "./api/bridge-ipc";
 import { builtInKinds } from "./built-in-kinds";
 import { AskClaudeDialog } from "./components/ask-claude-dialog";
 import { ChatPage } from "./components/chat-page";
+import { ClusterSettings } from "./components/cluster-settings";
 import { createAskClaudeMenuItem } from "./components/menu-entry";
 import { PreferencesHint, PreferencesInput } from "./components/preferences";
 import { customResources } from "./custom-resources";
@@ -78,6 +79,22 @@ export default class ForClaudeRenderer extends Renderer.LensExtension {
       components: {
         Input: () => <PreferencesInput />,
         Hint: () => <PreferencesHint />,
+      },
+    },
+  ];
+
+  // A tab in the settings of each cluster.
+  entitySettings = [
+    {
+      apiVersions: [Common.Catalog.KubernetesCluster.apiVersion],
+      kind: Common.Catalog.KubernetesCluster.kind,
+      title: "Freelens for Claude",
+      id: "freelens-for-claude-cluster-settings",
+      components: {
+        // The key gives each cluster its own state when the user goes from one to another.
+        View: ({ entity }: { entity: Common.Catalog.CatalogEntity }) => (
+          <ClusterSettings key={entity.getId()} clusterId={entity.getId()} />
+        ),
       },
     },
   ];
