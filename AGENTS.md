@@ -154,6 +154,8 @@ src/
       kube-client.ts       # requests through Main.K8sApi.KubeJsonApi.forCluster (Freelens proxy): discovery, timeout, Error conversion, connected check
       kube-format.ts       # YAML, managedFields stripping, truncation, selectFields, toDiff
       mcp-server.ts        # createSdkMcpServer; read-only vs mutating tool name sets (freelens_ prefix, incl. kubectl/helm); pod-logs tail-lines getter; tool_use id from the request's _meta; guard flags a thrown error isError
+      cli-read-only.ts     # isReadOnlyCliCall: allowlist of the kubectl and helm commands and flags that only read
+      destructive.ts       # isDestructiveCall: the calls that auto mode still asks about
       approval.ts          # describeApproval: action title + backup target (incl. READ POD LOGS, RUN KUBECTL, RUN HELM, USE MCP TOOL)
       cli-exec.ts          # shared spawn helper: kubectl/helm and their environment from Main.Shell for the cluster (download progress to the log and the call's preparation report, problems to the result), timeout after preparation, non-tty capture, process registry
       resources.ts         # freelens_resources tool (field selection, managedFields opt-in)
@@ -244,6 +246,23 @@ and its authentication. A missing file gives nothing; an unreadable or
 invalid one gives nothing and logs one warning. Never log the file's values:
 `env` carries tokens and keys, and the JSON parser's message quotes the
 text around the error.
+
+The permission mode of a chat (`PERMISSION_MODES` in `protocol.ts`) is
+decided by `PermissionBroker` alone; the SDK always runs in its `default`
+mode, whose `auto` would let a model approve calls that never reach
+`canUseTool`. Both classifiers of kubectl and helm calls fail towards asking.
+`cli-read-only.ts` lists the commands and the flags of a read, because a flag
+can turn a read into something else (`get --raw` reaches service proxies,
+`-f` and `-o jsonpath-file=` read local files, `--server` sends the
+credentials elsewhere). `destructive.ts` lists the changes that `auto` runs
+without asking, so an unknown command, `exec` and a plugin included, asks.
+Add a command or a flag there only with a test of what it must not let
+through. A tool of an external MCP server counts as a mutation whatever its
+annotations say, as nothing verifies them. A stored mode that this version
+does not have loads as `manual`, never as a mode that asks less. `yolo` is
+accepted only while the `yoloModeEnabled` preference is on; `SessionManager`
+checks it and observes the preference, so turning it off ends the mode in
+every chat, whatever the frames show.
 
 The extension presents no custom resource, so `customResources` of the
 renderer extension stays empty, and it defines no KubeObject model of its own:
@@ -1086,7 +1105,7 @@ syncs of the dev profile" in Freelens's `DEVELOPMENT.md`).
   aborted) and two `/models` when the chat page opens; that is not a remount,
   and a production build sends one of each. The bridge answers concurrent
   requests for one cluster from one session start.
-- In the default "Approve" mode, a mutating tool (`freelens_kubectl` and
+- In the default "Manual" mode, a mutating tool (`freelens_kubectl` and
   `freelens_helm` included), a pod log read (unless its preference is off)
   and every external MCP tool stop at an approval card; approve or deny it to
   let the turn go on.

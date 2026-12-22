@@ -210,8 +210,14 @@
 }
 
 .modeWarning {
+  border-color: var(--colorWarning, #e5c07b);
+  color: var(--colorWarning, #e5c07b);
+}
+
+.modeDanger {
   border-color: var(--colorError, #e06c75);
   color: var(--colorError, #e06c75);
+  font-weight: 600;
 }
 
 .shortcuts {

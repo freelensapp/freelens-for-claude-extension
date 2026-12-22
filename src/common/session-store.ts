@@ -5,20 +5,27 @@
 
 import { Common } from "@freelensapp/extensions";
 import { makeObservable, observable, toJS } from "mobx";
-
-import type { EffortLevel, PermissionMode } from "./protocol";
+import { type EffortLevel, isPermissionMode, type PermissionMode } from "./protocol";
 
 // Per-cluster chat session state persisted by the main process and synced to the
 // renderer like the BridgeStore. It records the Claude Code session id (for
 // `resume` across app restarts) and the permission mode, so a cluster chat comes
 // back in the same mode after Freelens is restarted.
 //
-// Only the two safe modes are ever persisted: `acceptAll` mirrors the original
-// extension's non-persistent `bypassApprovals` and always falls back to
-// `approve` on restart.
+// `auto` and `yolo` are never persisted, so after a restart the chat always comes back in a
+// mode that asks before every mutation or denies it.
 
-/** The permission modes that may be persisted (`acceptAll` is never stored). */
-export type PersistedPermissionMode = "readOnly" | "approve";
+/** The permission modes that may be persisted (`auto` and `yolo` are never stored). */
+export type PersistedPermissionMode = Exclude<PermissionMode, "auto" | "yolo">;
+
+/**
+ * The mode of an entry loaded from disk. Any mode this version does not have
+ * becomes `manual`, `readOnly` and `approve` of older versions included:
+ * `readOnly` asked before a pod log read, which `autoReadOnly` does not.
+ */
+function persistedMode(value: unknown): PersistedPermissionMode {
+  return isPermissionMode(value) && value !== "auto" && value !== "yolo" ? value : "manual";
+}
 
 /** One cluster's persisted chat session entry. */
 export interface ChatSessionEntry {
@@ -48,7 +55,7 @@ export interface ChatSessionState {
   read(clusterId: string): ChatSessionEntry | undefined;
   /** Persist the Claude Code session id; `undefined` clears it (new chat). */
   writeSessionId(clusterId: string, sessionId: string | undefined): void;
-  /** Persist the permission mode; `acceptAll` is ignored (never persisted). */
+  /** Persist the permission mode; `auto` and `yolo` are ignored (never persisted). */
   writePermissionMode(clusterId: string, mode: PermissionMode): void;
   /** Persist the selected model alias; `undefined` clears it (Claude Code default). */
   writeModel(clusterId: string, model: string | undefined): void;
@@ -77,7 +84,7 @@ export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionSto
     const existing = this.sessions[clusterId];
     // Nothing to clear for a cluster we have never seen.
     if (!existing && sessionId == null) return;
-    const base: ChatSessionEntry = existing ?? { permissionMode: "approve", updatedAt: this.now() };
+    const base: ChatSessionEntry = existing ?? { permissionMode: "manual", updatedAt: this.now() };
     this.sessions = {
       ...this.sessions,
       [clusterId]: { ...base, sessionId, updatedAt: this.now() },
@@ -85,8 +92,8 @@ export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionSto
   }
 
   writePermissionMode(clusterId: string, mode: PermissionMode): void {
-    // `acceptAll` is deliberately never persisted; it falls back to `approve`.
-    if (mode === "acceptAll") return;
+    // Ignored, so a restart falls back to the last mode that was persisted.
+    if (mode === "auto" || mode === "yolo") return;
     const existing = this.sessions[clusterId];
     const base: ChatSessionEntry = existing ?? { permissionMode: mode, updatedAt: this.now() };
     this.sessions = {
@@ -99,7 +106,7 @@ export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionSto
     const existing = this.sessions[clusterId];
     // Nothing to clear for a cluster we have never seen.
     if (!existing && model == null) return;
-    const base: ChatSessionEntry = existing ?? { permissionMode: "approve", updatedAt: this.now() };
+    const base: ChatSessionEntry = existing ?? { permissionMode: "manual", updatedAt: this.now() };
     this.sessions = {
       ...this.sessions,
       [clusterId]: { ...base, model, updatedAt: this.now() },
@@ -110,7 +117,7 @@ export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionSto
     const existing = this.sessions[clusterId];
     // Nothing to clear for a cluster we have never seen.
     if (!existing && effort == null) return;
-    const base: ChatSessionEntry = existing ?? { permissionMode: "approve", updatedAt: this.now() };
+    const base: ChatSessionEntry = existing ?? { permissionMode: "manual", updatedAt: this.now() };
     this.sessions = {
       ...this.sessions,
       [clusterId]: { ...base, effort, updatedAt: this.now() },
@@ -122,7 +129,12 @@ export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionSto
   }
 
   fromStore({ sessions }: Partial<ChatSessionStoreModel>): void {
-    this.sessions = sessions ?? {};
+    this.sessions = Object.fromEntries(
+      Object.entries(sessions ?? {}).map(([clusterId, entry]) => [
+        clusterId,
+        { ...entry, permissionMode: persistedMode(entry.permissionMode) },
+      ]),
+    );
   }
 
   // `sessions` is deeply observable, so it holds mobx proxies, which the host

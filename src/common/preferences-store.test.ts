@@ -17,6 +17,7 @@ describe("PreferencesStore", () => {
     expect(store.mcpEnabled).toBe(false);
     expect(store.mcpConfiguration).toBe(DEFAULT_MCP_CONFIGURATION);
     expect(store.subagentsEnabled).toBe(true);
+    expect(store.yoloModeEnabled).toBe(false);
     expect(store.promptShortcuts).toBe("[]");
   });
 
@@ -30,6 +31,7 @@ describe("PreferencesStore", () => {
     store.mcpEnabled = true;
     store.mcpConfiguration = '{ "mcpServers": { "x": { "command": "foo" } } }';
     store.subagentsEnabled = false;
+    store.yoloModeEnabled = true;
     store.promptShortcuts = '[{ "title": "Nodes", "prompt": "List nodes" }]';
 
     const restored = new PreferencesStore();
@@ -42,6 +44,7 @@ describe("PreferencesStore", () => {
     expect(restored.mcpEnabled).toBe(true);
     expect(restored.mcpConfiguration).toBe('{ "mcpServers": { "x": { "command": "foo" } } }');
     expect(restored.subagentsEnabled).toBe(false);
+    expect(restored.yoloModeEnabled).toBe(true);
     expect(restored.promptShortcuts).toBe('[{ "title": "Nodes", "prompt": "List nodes" }]');
   });
 

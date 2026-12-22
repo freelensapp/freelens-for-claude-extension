@@ -139,7 +139,8 @@ remembered per cluster.
 ### Built-in tools
 
 Claude acts on the cluster only through these typed tools. Read-only tools
-run automatically; mutating tools always require your approval.
+run automatically; whether the others ask first depends on the permission mode
+(see "Permissions and safety").
 
 | Tool                       | Type      | Purpose                                                                                 |
 | -------------------------- | --------- | --------------------------------------------------------------------------------------- |
@@ -176,15 +177,28 @@ process; a problem Freelens went on from stays in the card as a warning.
 
 ### Permissions and safety
 
-- Three per-cluster **modes**, selected next to the send button:
-  **Read-only** (mutating tools are refused), **Approve** (the default —
-  each mutating call prompts), and **Accept all** (mutations run without a
-  prompt). Read-only and Approve are remembered per cluster; **Accept all
-  is never persisted**, so a restart always comes back in a mode that still
-  prompts.
+- Per-cluster **modes**, selected next to the send button; the tooltip
+  of each one explains its rule:
+
+  | Mode                 | Pod logs, `kubectl` and `helm` reads | Changes                   | External MCP tools |
+  | -------------------- | ------------------------------------ | ------------------------- | ------------------ |
+  | **Auto read-only**   | run                                  | refused                   | refused            |
+  | **Manual** (default) | ask                                  | ask                       | ask                |
+  | **Accept reads**     | run                                  | ask                       | ask                |
+  | **Auto**             | run                                  | run, destructive ones ask | run                |
+  | **YOLO**             | run                                  | run                       | run                |
+
+  YOLO is offered only when "Offer the YOLO mode" is on in the preferences.
+  The other read-only tools run in every mode. A `kubectl` or `helm` command
+  is a read only when it is a known one, such as `kubectl get` or `helm list`,
+  with known flags. Auto still asks before it deletes something, and before a
+  `kubectl` or `helm` command that it does not know to be safe, such as
+  `kubectl exec`. **Auto and YOLO are never remembered**: after a restart the
+  chat comes back in the last of the other modes.
 - The approval card shows the proposed manifest as YAML, a backup of the
   current resource, and a diff for updates and patches.
-- A preference requires your consent before Claude reads pod logs.
+- In the Manual mode, a preference (on by default) requires your consent
+  before Claude reads pod logs.
 - Claude Code's own shell and filesystem tools (`Bash`, `Edit`, `Write`, …)
   are disabled — the cluster is reachable only through the typed tools
   above.
@@ -221,11 +235,12 @@ where noted, changes apply to the next new chat.
 | Claude Code executable path              | empty (auto-detect)                                                        | Absolute path to the `claude` binary                                    |
 | Default model                            | empty (`model` of `~/.claude/settings.json`, else the Claude Code default) | Used for clusters that have not picked a model in the chat              |
 | Custom agent rules                       | empty                                                                      | Extra rules appended to the system prompt of every new session          |
-| Require approval before reading pod logs | on                                                                         | Prompt before `freelens_pod_logs` runs                                  |
+| Require approval before reading pod logs | on                                                                         | Prompt before `freelens_pod_logs` runs, in the Manual mode              |
 | Default tail lines                       | 1000                                                                       | Lines read from the end of a log when Claude does not request an amount |
 | Enable MCP servers                       | off                                                                        | Start your MCP servers alongside the built-in tools                     |
 | MCP JSON configuration                   | empty `mcpServers`                                                         | Claude-Desktop-style JSON, applied at the next new chat                 |
 | Enable analysis subagent                 | on                                                                         | Allow delegation to the read-only `cluster-analyzer` subagent           |
+| Offer the YOLO mode                      | off                                                                        | Add a permission mode that never asks, not even before a deletion       |
 | Prompt shortcuts                         | `[]`                                                                       | JSON array of `{ "title", "prompt" }` rendered as quick-prompt chips    |
 
 ## Security model

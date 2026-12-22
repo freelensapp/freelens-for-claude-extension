@@ -9,6 +9,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { Common } from "@freelensapp/extensions";
+import { reaction } from "mobx";
 import {
   type ClusterContextResponse,
   type ClusterModelsResponse,
@@ -23,6 +24,7 @@ import {
   type ToolOutcome,
 } from "../../common/protocol";
 import { ProcessRegistry } from "../tools/cli-exec";
+import { isReadOnlyCliCall } from "../tools/cli-read-only";
 import { disposeKubeClient, getKubeClient, type KubeClient } from "../tools/kube-client";
 import { stripManagedFields, toYaml } from "../tools/kube-format";
 import {
@@ -328,7 +330,7 @@ class ClusterSession {
 
   setPermissionMode(mode: PermissionMode): void {
     this.broker.setMode(mode);
-    // `acceptAll` is intentionally not persisted (the store ignores it).
+    // `auto` and `yolo` are intentionally not persisted (the store ignores it).
     this.store.writePermissionMode(this.clusterId, mode);
   }
 
@@ -605,12 +607,13 @@ class ClusterSession {
     const base =
       `You are operating on the Kubernetes cluster "${clusterName}" through freelens_ tools. ` +
       "Read-only tools (list/get resources, pod logs, warning events, cluster version) run freely. " +
-      "Mutating tools (create, update, patch/scale, delete, delete pod, rollout restart) exist, but every " +
-      "mutation requires explicit user approval, and all mutations are denied while the chat is in read-only " +
-      "mode. Prefer reads to discover current state before proposing any mutation, and never retry a denied " +
+      "Mutating tools (create, update, patch/scale, delete, delete pod, rollout restart) exist, but the chat's " +
+      "permission mode, which the user can change at any time, decides whether a mutation asks the user, runs " +
+      "or is denied. Prefer reads to discover current state before proposing any mutation, and never retry a denied " +
       "action unless the user asks you to. The freelens_kubectl and freelens_helm escape-hatch tools can run " +
       "kubectl or helm directly for anything the dedicated tools do not cover, but always prefer the dedicated " +
-      "freelens_ tools; they are the fallback and need the same approval as any mutation.";
+      "freelens_ tools; they are the fallback. A plain read command, such as kubectl get or helm list with the " +
+      "command first and common flags, is recognized as a read; any other call counts as a mutation.";
     const rules = this.preferences.customAgentRules.trim();
     return rules ? `${base}\n\nAdditional user rules:\n${rules}` : base;
   }
@@ -632,7 +635,7 @@ class ClusterSession {
     return result;
   }
 
-  /** Whether a tool call may run. Read-only tools are pre-allowed; only mutating tools reach the broker. */
+  /** Whether a tool call may run. Read-only tools are pre-allowed; the others and pod logs reach the broker. */
   private async decideToolUse(
     toolName: string,
     input: Record<string, unknown>,
@@ -640,7 +643,7 @@ class ClusterSession {
   ): Promise<{ behavior: "allow"; updatedInput: Record<string, unknown> } | { behavior: "deny"; message: string }> {
     if (!isKnownToolName(toolName)) {
       // External MCP tools (from a user-configured server) cannot be classified,
-      // so they are treated as mutating: denied in read-only, approved per call.
+      // so they are treated as mutating, whatever they declare.
       if (toolName.startsWith("mcp__")) {
         const decision = await this.broker.decideMutating(toolName, input, extra.signal);
         return decision.behavior === "allow"
@@ -667,7 +670,9 @@ class ClusterSession {
       return { behavior: "allow", updatedInput: input };
     }
 
-    const decision = await this.broker.decideMutating(shortName, input, extra.signal);
+    const decision = isReadOnlyCliCall(shortName, input)
+      ? await this.broker.decideReadWithConsent(shortName, input, extra.signal)
+      : await this.broker.decideMutating(shortName, input, extra.signal);
     return decision.behavior === "allow"
       ? { behavior: "allow", updatedInput: input }
       : { behavior: "deny", message: decision.message ?? "The user denied the action." };
@@ -1084,13 +1089,28 @@ class ClusterSession {
 
 export class SessionManager {
   private readonly sessions = new Map<string, ClusterSession>();
+  private readonly stopYoloReaction: () => void;
 
   constructor(
     private readonly resolveClaudeCodePath: () => string | undefined,
     private readonly baseDir: string,
     private readonly store: ChatSessionState,
     private readonly preferences: PreferencesState,
-  ) {}
+  ) {
+    this.stopYoloReaction = reaction(
+      () => this.preferences.yoloModeEnabled,
+      (enabled) => {
+        if (!enabled) this.leaveYoloMode();
+      },
+    );
+  }
+
+  /** Bring every chat in `yolo` mode back to `manual`, once the preference no longer allows it. */
+  private leaveYoloMode(): void {
+    for (const session of this.sessions.values()) {
+      if (session.getPermissionMode() === "yolo") session.setPermissionMode("manual");
+    }
+  }
 
   private getOrCreate(clusterId: string): ClusterSession {
     let session = this.sessions.get(clusterId);
@@ -1118,9 +1138,14 @@ export class SessionManager {
     await this.sessions.get(clusterId)?.interrupt();
   }
 
-  /** Set the per-cluster permission mode, creating the session state if needed. */
-  setPermissionMode(clusterId: string, mode: PermissionMode): void {
+  /**
+   * Set the per-cluster permission mode, creating the session state if needed.
+   * Reports whether it was accepted: `yolo` needs its preference turned on.
+   */
+  setPermissionMode(clusterId: string, mode: PermissionMode): boolean {
+    if (mode === "yolo" && !this.preferences.yoloModeEnabled) return false;
     this.getOrCreate(clusterId).setPermissionMode(mode);
+    return true;
   }
 
   /** Set the per-cluster model, creating the session state if needed. */
@@ -1186,6 +1211,7 @@ export class SessionManager {
 
   /** Tear all sessions down on deactivate, preserving transcripts for resume. */
   async disposeAll(): Promise<void> {
+    this.stopYoloReaction();
     const all = [...this.sessions.values()];
     this.sessions.clear();
     // A session that does not finish in time keeps closing on its own; its

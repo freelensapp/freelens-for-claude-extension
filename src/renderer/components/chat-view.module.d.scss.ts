@@ -18,6 +18,7 @@ declare const classNames: {
   readonly thinkingBounce: "thinkingBounce";
   readonly modeSelect: "modeSelect";
   readonly modeWarning: "modeWarning";
+  readonly modeDanger: "modeDanger";
   readonly shortcuts: "shortcuts";
   readonly chip: "chip";
   readonly composer: "composer";

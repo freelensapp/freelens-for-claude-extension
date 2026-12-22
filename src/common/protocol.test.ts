@@ -60,15 +60,15 @@ describe("protocol SSE round-trip", () => {
       diff: "--- current\n+++ proposed\n",
     }),
     sessionEvent("permission_resolved", { requestId: "req-1", behavior: "deny", reason: "interrupted" }),
-    sessionEvent("session_meta", { permissionMode: "approve", resumed: true }),
+    sessionEvent("session_meta", { permissionMode: "manual", resumed: true }),
     sessionEvent("session_meta", {
-      permissionMode: "approve",
+      permissionMode: "manual",
       resumed: false,
       model: "haiku",
       resolvedModel: "claude-haiku-4-5",
     }),
     sessionEvent("session_meta", {
-      permissionMode: "approve",
+      permissionMode: "manual",
       resumed: false,
       slashCommands: ["compact", "clear"],
       mcpServers: [{ name: "github", status: "connected" }],

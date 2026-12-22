@@ -221,15 +221,15 @@ describe("broker gating for freelens_helm", () => {
 
   const input = { args: ["uninstall", "web"] };
 
-  it("denies in readOnly mode without a request", async () => {
+  it("denies in autoReadOnly mode without a request", async () => {
     const { broker, events } = makeBroker();
-    broker.setMode("readOnly");
+    broker.setMode("autoReadOnly");
     const decision = await broker.decideMutating("freelens_helm", input);
     expect(decision.behavior).toBe("deny");
     expect(events.some((e) => e.type === "permission_request")).toBe(false);
   });
 
-  it("prompts in approve mode with a RUN HELM title", async () => {
+  it("prompts in manual mode with a RUN HELM title", async () => {
     const { broker, events } = makeBroker();
     const decision = broker.decideMutating("freelens_helm", input);
     await Promise.resolve();
@@ -242,10 +242,10 @@ describe("broker gating for freelens_helm", () => {
     expect(await decision).toEqual({ behavior: "allow" });
   });
 
-  it("auto-approves in acceptAll mode", async () => {
+  it("auto-approves in auto mode", async () => {
     const { broker, events } = makeBroker();
-    broker.setMode("acceptAll");
-    const decision = await broker.decideMutating("freelens_helm", input);
+    broker.setMode("auto");
+    const decision = await broker.decideMutating("freelens_helm", { args: ["upgrade", "web", "./chart"] });
     expect(decision).toEqual({ behavior: "allow" });
     expect(events.filter((e) => e.type === "permission_request")).toHaveLength(1);
   });

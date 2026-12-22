@@ -5,7 +5,13 @@
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { encodeSseEvent, isEffortLevel, SSE_HEARTBEAT, type StatusResponse } from "../../common/protocol";
+import {
+  encodeSseEvent,
+  isEffortLevel,
+  isPermissionMode,
+  SSE_HEARTBEAT,
+  type StatusResponse,
+} from "../../common/protocol";
 import { isClusterFrameOrigin } from "./frame-origin";
 
 import type { SessionManager } from "../claude/session-manager";
@@ -207,11 +213,14 @@ export class BridgeServer {
     const modeId = matchCluster(pathname, "permission-mode");
     if (req.method === "POST" && modeId) {
       const body = (await readJsonBody(req)) as { mode?: unknown };
-      if (body.mode !== "readOnly" && body.mode !== "approve" && body.mode !== "acceptAll") {
+      if (!isPermissionMode(body.mode)) {
         sendJson(res, 400, { error: "Invalid permission mode" });
         return;
       }
-      this.deps.sessionManager.setPermissionMode(modeId, body.mode);
+      if (!this.deps.sessionManager.setPermissionMode(modeId, body.mode)) {
+        sendJson(res, 403, { error: "This permission mode is turned off in the preferences" });
+        return;
+      }
       sendJson(res, 200, { mode: body.mode });
       return;
     }

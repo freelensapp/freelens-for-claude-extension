@@ -9,24 +9,24 @@ import { ChatSessionStore } from "./session-store";
 describe("ChatSessionStore", () => {
   it("persists a session id and permission mode and round-trips through the model", () => {
     const store = new ChatSessionStore();
-    store.writePermissionMode("c1", "readOnly");
+    store.writePermissionMode("c1", "autoReadOnly");
     store.writeSessionId("c1", "sess-123");
 
     const entry = store.read("c1");
     expect(entry?.sessionId).toBe("sess-123");
-    expect(entry?.permissionMode).toBe("readOnly");
+    expect(entry?.permissionMode).toBe("autoReadOnly");
     expect(entry?.updatedAt).toBeTypeOf("string");
 
     // toJSON -> fromStore restores the same state on the next launch.
     const restored = new ChatSessionStore();
     restored.fromStore(store.toJSON());
     expect(restored.read("c1")?.sessionId).toBe("sess-123");
-    expect(restored.read("c1")?.permissionMode).toBe("readOnly");
+    expect(restored.read("c1")?.permissionMode).toBe("autoReadOnly");
   });
 
   it("gives a model that IPC can send", () => {
     const store = new ChatSessionStore();
-    store.writePermissionMode("c1", "readOnly");
+    store.writePermissionMode("c1", "autoReadOnly");
     store.writeSessionId("c1", "sess-123");
 
     // The host sends the model to every frame through IPC, which takes only
@@ -34,23 +34,33 @@ describe("ChatSessionStore", () => {
     expect(structuredClone(store.toJSON())).toEqual(store.toJSON());
   });
 
-  it("never persists acceptAll", () => {
+  it.each(["auto", "yolo"] as const)("never persists %s", (mode) => {
     const store = new ChatSessionStore();
-    store.writePermissionMode("c1", "approve");
-    store.writePermissionMode("c1", "acceptAll");
-    // The acceptAll write is ignored; the last persisted mode stands.
-    expect(store.read("c1")?.permissionMode).toBe("approve");
+    store.writePermissionMode("c1", "manual");
+    store.writePermissionMode("c1", mode);
+    // The write is ignored; the last persisted mode stands.
+    expect(store.read("c1")?.permissionMode).toBe("manual");
   });
+
+  it.each(["readOnly", "approve", "acceptAll", "auto", "yolo", undefined])(
+    "loads the unknown or unsafe mode %s as manual",
+    (mode) => {
+      const store = new ChatSessionStore();
+      const entry = { sessionId: "sess-123", permissionMode: mode, updatedAt: "2026-01-01T00:00:00.000Z" };
+      store.fromStore({ sessions: { c1: entry } } as unknown as Parameters<ChatSessionStore["fromStore"]>[0]);
+      expect(store.read("c1")).toEqual({ ...entry, permissionMode: "manual" });
+    },
+  );
 
   it("clearing the session id keeps the persisted permission mode", () => {
     const store = new ChatSessionStore();
-    store.writePermissionMode("c1", "readOnly");
+    store.writePermissionMode("c1", "autoReadOnly");
     store.writeSessionId("c1", "sess-123");
 
     store.writeSessionId("c1", undefined);
     const entry = store.read("c1");
     expect(entry?.sessionId).toBeUndefined();
-    expect(entry?.permissionMode).toBe("readOnly");
+    expect(entry?.permissionMode).toBe("autoReadOnly");
   });
 
   it("clearing an unknown cluster does not create an entry", () => {
@@ -60,10 +70,10 @@ describe("ChatSessionStore", () => {
     expect(store.toJSON().sessions).toEqual({});
   });
 
-  it("defaults the permission mode to approve when only a session id is written", () => {
+  it("defaults the permission mode to manual when only a session id is written", () => {
     const store = new ChatSessionStore();
     store.writeSessionId("c1", "sess-123");
-    expect(store.read("c1")?.permissionMode).toBe("approve");
+    expect(store.read("c1")?.permissionMode).toBe("manual");
   });
 
   it("persists and clears the per-cluster model", () => {
@@ -71,7 +81,7 @@ describe("ChatSessionStore", () => {
     store.writeModel("c1", "haiku");
     expect(store.read("c1")?.model).toBe("haiku");
     // A model write on a fresh cluster defaults the permission mode.
-    expect(store.read("c1")?.permissionMode).toBe("approve");
+    expect(store.read("c1")?.permissionMode).toBe("manual");
 
     store.writeModel("c1", undefined);
     expect(store.read("c1")?.model).toBeUndefined();
@@ -88,7 +98,7 @@ describe("ChatSessionStore", () => {
     store.writeEffort("c1", "xhigh");
     expect(store.read("c1")?.effort).toBe("xhigh");
     // An effort write on a fresh cluster defaults the permission mode.
-    expect(store.read("c1")?.permissionMode).toBe("approve");
+    expect(store.read("c1")?.permissionMode).toBe("manual");
 
     store.writeEffort("c1", undefined);
     expect(store.read("c1")?.effort).toBeUndefined();

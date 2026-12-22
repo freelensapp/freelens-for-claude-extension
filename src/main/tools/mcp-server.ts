@@ -103,10 +103,10 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     "Trigger a rolling restart of a Deployment, DaemonSet, or StatefulSet. Requires user approval.",
   freelens_kubectl:
     "Run kubectl against this cluster (argv array, no shell) as a fallback for actions the dedicated freelens_ " +
-    "tools do not cover. Prefer the dedicated tools; requires user approval.",
+    "tools do not cover. Prefer the dedicated tools; anything but a plain read requires user approval.",
   freelens_helm:
     "Run helm against this cluster (argv array, no shell) as a fallback for actions the dedicated freelens_ " +
-    "tools do not cover. Prefer the dedicated tools; requires user approval.",
+    "tools do not cover. Prefer the dedicated tools; anything but a plain read requires user approval.",
 };
 
 function textResult(text: string) {

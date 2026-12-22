@@ -208,12 +208,25 @@ export type SessionErrorKind = "not_found" | "auth" | "other";
 export type SessionState = "idle" | "working";
 
 /**
- * Per-cluster approval policy for mutating tools.
- * - `readOnly`: mutating tools are always denied.
- * - `approve`: every mutation pauses on a user approval dialog (default).
- * - `acceptAll`: mutations are auto-approved (never persisted).
+ * Per-cluster approval policy, from the safest mode to the least safe one, in
+ * the order of the chat's selector. A gated read is a pod log read or a kubectl
+ * or helm call recognized as a read; other reads run in every mode.
+ * - `autoReadOnly`: gated reads run, everything else is denied; never asks.
+ * - `manual`: gated reads and mutations pause on an approval card (default).
+ * - `acceptReads`: gated reads run, mutations pause on an approval card.
+ * - `auto`: everything runs, except that a destructive call pauses on an
+ *   approval card (never persisted).
+ * - `yolo`: everything runs (never persisted, and only while a preference
+ *   allows it).
  */
-export type PermissionMode = "readOnly" | "approve" | "acceptAll";
+export const PERMISSION_MODES = ["autoReadOnly", "manual", "acceptReads", "auto", "yolo"] as const;
+
+export type PermissionMode = (typeof PERMISSION_MODES)[number];
+
+/** Whether a value received or loaded from disk is a permission mode. */
+export function isPermissionMode(value: unknown): value is PermissionMode {
+  return (PERMISSION_MODES as readonly unknown[]).includes(value);
+}
 
 /** How a permission request was resolved. */
 export type PermissionBehavior = "allow" | "deny";

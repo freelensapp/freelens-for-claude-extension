@@ -6,6 +6,7 @@
 import { createTwoFilesPatch } from "diff";
 import { type PermissionBehavior, type PermissionMode, type SessionEvent, sessionEvent } from "../../common/protocol";
 import { type ApprovalTarget, describeApproval } from "../tools/approval";
+import { isDestructiveCall } from "../tools/destructive";
 import { toYaml } from "../tools/kube-format";
 
 /** Result of a `resolve` attempt, mapped to an HTTP status by the bridge. */
@@ -21,9 +22,10 @@ export interface PermissionDecision {
 /** The exact denial string the original extension returns to the model. */
 const DENIAL_MESSAGE = "The user denied the action.";
 
-/** Denial message when the chat is in read-only mode. */
+/** Denial message when the chat is in auto read-only mode. */
 const READ_ONLY_MESSAGE =
-  "This chat is in read-only mode, so mutating actions are disabled. Ask the user to switch modes.";
+  "This chat is in Auto read-only mode, which runs only calls recognized as reads. Use the dedicated read tools, " +
+  "or a plain kubectl or helm read command, or ask the user to switch modes.";
 
 /** A mutating tool call parked while it awaits user approval. */
 interface PendingPermission {
@@ -36,7 +38,7 @@ interface PendingPermission {
  * isolation; the session manager wires it to the SDK `canUseTool` callback.
  */
 export class PermissionBroker {
-  private mode: PermissionMode = "approve";
+  private mode: PermissionMode = "manual";
   private readonly pending = new Map<string, PendingPermission>();
   private readonly resolvedIds = new Set<string>();
 
@@ -60,8 +62,9 @@ export class PermissionBroker {
   }
 
   /**
-   * Decide whether a mutating tool call may proceed. In `approve` mode this
-   * blocks until the user resolves the request (or a lifecycle event denies it).
+   * Decide whether a mutating tool call may proceed. In the `manual` and
+   * `acceptReads` modes this blocks until the user resolves the request (or a
+   * lifecycle event denies it), and in `auto` it does so for a destructive call.
    */
   async decideMutating(
     shortName: string,
@@ -72,10 +75,9 @@ export class PermissionBroker {
   }
 
   /**
-   * Decide whether a consent-required read tool (e.g. pod logs) may proceed.
-   * Reading is permitted in `readOnly` mode; it still needs the user's consent,
-   * so this shares the request/approval machinery with mutations but never
-   * short-circuits to a read-only denial.
+   * Decide whether a gated read may proceed: pod logs, or a kubectl or helm
+   * call that only reads. `manual` asks as for a mutation; every other mode
+   * runs it, without an approval card, as it does the reads that are not gated.
    */
   async decideReadWithConsent(
     shortName: string,
@@ -89,10 +91,10 @@ export class PermissionBroker {
     shortName: string,
     input: Record<string, unknown>,
     signal: AbortSignal | undefined,
-    requiresConsentOnly: boolean,
+    isRead: boolean,
   ): Promise<PermissionDecision> {
-    // Mutations are blocked in read-only mode; consent-required reads are not.
-    if (this.mode === "readOnly" && !requiresConsentOnly) {
+    if (isRead && this.mode !== "manual") return { behavior: "allow" };
+    if (this.mode === "autoReadOnly") {
       return { behavior: "deny", message: READ_ONLY_MESSAGE };
     }
 
@@ -123,7 +125,7 @@ export class PermissionBroker {
       }),
     );
 
-    if (this.mode === "acceptAll") {
+    if (this.mode === "yolo" || (this.mode === "auto" && !isDestructiveCall(shortName, input))) {
       // Record what auto-approval did: request immediately followed by an allow.
       this.resolvedIds.add(requestId);
       this.emit(sessionEvent("permission_resolved", { requestId, behavior: "allow" }));

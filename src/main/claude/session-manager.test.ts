@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Common, Main } from "@freelensapp/extensions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PreferencesStore } from "../../common/preferences-store";
 
 import type { PreferencesState } from "../../common/preferences-store";
 import type { SessionEvent } from "../../common/protocol";
@@ -117,6 +118,7 @@ function makeManager(
     mcpEnabled: false,
     mcpConfiguration: '{ "mcpServers": {} }',
     subagentsEnabled: true,
+    yoloModeEnabled: false,
     promptShortcuts: "[]",
     ...prefs,
   };
@@ -532,9 +534,9 @@ describe("tool result outcome", () => {
     expect(session.outcome("failed")).toBe("error");
   });
 
-  it("is denied for a call that canUseTool refused, Read only mode included", async () => {
+  it("is denied for a call that canUseTool refused, Auto read-only mode included", async () => {
     const session = await startSession("o2");
-    session.manager.setPermissionMode("o2", "readOnly");
+    session.manager.setPermissionMode("o2", "autoReadOnly");
     session.call("read-only", DELETE_POD);
     await expect(session.canUseTool(DELETE_POD, "read-only")).resolves.toMatchObject({ behavior: "deny" });
     session.call("not-permitted", "Bash");
@@ -544,6 +546,38 @@ describe("tool result outcome", () => {
     await flush();
     expect(session.outcome("read-only")).toBe("denied");
     expect(session.outcome("not-permitted")).toBe("denied");
+  });
+
+  it("accepts YOLO mode only while its preference is on, and leaves it once that is turned off", () => {
+    const preferences = new PreferencesStore();
+    const store: ChatSessionState = {
+      read: () => undefined,
+      writeSessionId: () => {},
+      writePermissionMode: () => {},
+      writeModel: () => {},
+      writeEffort: () => {},
+    };
+    const manager = new SessionManager(() => undefined, mkdtempSync(join(tmpdir(), "yolo-")), store, preferences);
+    const modes: string[] = [];
+    manager.subscribe("y1", (event) => {
+      if (event.type === "session_meta") modes.push(event.data.permissionMode);
+    });
+    expect(manager.setPermissionMode("y1", "yolo")).toBe(false);
+    preferences.yoloModeEnabled = true;
+    expect(manager.setPermissionMode("y1", "yolo")).toBe(true);
+    expect(modes.at(-1)).toBe("yolo");
+    preferences.yoloModeEnabled = false;
+    expect(modes.at(-1)).toBe("manual");
+  });
+
+  it("runs a kubectl read, but not a kubectl change, in Auto read-only mode", async () => {
+    const session = await startSession("o11");
+    session.manager.setPermissionMode("o11", "autoReadOnly");
+    const canUseTool = sdk.queries.at(-1)?.options.canUseTool;
+    const run = (args: string[]) =>
+      canUseTool("mcp__freelens-kube__freelens_kubectl", { args }, { signal: new AbortController().signal });
+    await expect(run(["get", "pods"])).resolves.toEqual({ behavior: "allow", updatedInput: { args: ["get", "pods"] } });
+    await expect(run(["delete", "pod", "web"])).resolves.toMatchObject({ behavior: "deny" });
   });
 
   it("is denied for a call that Deny on its approval card refused, also inside a subagent", async () => {

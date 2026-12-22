@@ -14,7 +14,7 @@ export const CLUSTER_ANALYZER_NAME = "cluster-analyzer";
  * A read-only investigator with its own context. Delegation surfaces as an
  * `Agent` tool call; every tool the subagent runs is still individually gated by
  * `canUseTool` (which fires inside subagents), so the pod-logs consent gate and
- * read-only/approve modes hold. Only the read-only tools are exposed — the
+ * permission modes hold. Only the read-only tools are exposed — the
  * qualified names include `mcp__freelens-kube__freelens_pod_logs`. No `model` so
  * the subagent inherits the main model.
  */
