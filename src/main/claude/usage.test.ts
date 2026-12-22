@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { buildUsageResponse } from "./usage";
+import { buildPlanLimits, buildUsageResponse } from "./usage";
 
 import type { AccountInfo, SDKControlGetUsageResponse } from "@anthropic-ai/claude-agent-sdk";
 
@@ -53,6 +53,29 @@ const usage = {
     week: emptyBehaviorWindow,
   },
 } as unknown as SDKControlGetUsageResponse;
+
+describe("buildPlanLimits", () => {
+  const limits = (more: Record<string, unknown>) =>
+    buildPlanLimits({ ...usage, ...more } as SDKControlGetUsageResponse);
+
+  it("takes the 5-hour and the 7-day limit", () => {
+    expect(limits({})).toEqual({
+      fiveHour: { utilization: 10, resetsAt: "2026-07-10T20:00:00Z" },
+      sevenDay: { utilization: 3, resetsAt: "2026-07-16T00:00:00Z" },
+    });
+  });
+
+  it("tells a limit the plan does not have from limits that could not be read", () => {
+    const sevenDay = { utilization: 3, resets_at: null };
+    const only = { fiveHour: null, sevenDay: { utilization: 3, resetsAt: null } };
+    expect(limits({ rate_limits: { five_hour: null, seven_day: sevenDay } })).toEqual(only);
+    expect(limits({ rate_limits: { five_hour: { utilization: null, resets_at: null }, seven_day: sevenDay } })).toEqual(
+      only,
+    );
+    expect(limits({ rate_limits_available: false, rate_limits: null })).toEqual({ fiveHour: null, sevenDay: null });
+    expect(limits({ rate_limits: null })).toBeUndefined();
+  });
+});
 
 describe("buildUsageResponse", () => {
   it("maps account, plan, windows, and sorts contributing behaviors by share", () => {

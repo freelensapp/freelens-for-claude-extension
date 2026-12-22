@@ -16,6 +16,7 @@ import { CommandMenu } from "./command-menu";
 import { ContextDialog } from "./context-dialog";
 import { ContextDonut } from "./context-donut";
 import { EFFORT_TITLES, EffortDialog } from "./effort-dialog";
+import { LimitsDonut } from "./limits-donut";
 import { Markdown } from "./markdown";
 import { ModelDialog } from "./model-dialog";
 import { PermissionDialog } from "./permission-dialog";
@@ -30,6 +31,7 @@ import type {
   ModelChoice,
   PermissionBehavior,
   PermissionMode,
+  PlanLimits,
   SessionErrorKind,
   SessionEvent,
   SessionEventMap,
@@ -96,6 +98,7 @@ interface ChatState {
   effort?: EffortLevel;
   usage?: UsageTotals;
   context?: ContextUsage;
+  limits?: PlanLimits;
   error?: { message: string; kind: SessionErrorKind };
   slashCommands?: string[];
 }
@@ -238,6 +241,8 @@ function reducer(state: ChatState, action: ChatAction): ChatState {
     }
     case "context":
       return { ...state, context: action.data };
+    case "limits":
+      return { ...state, limits: action.data };
     case "compaction":
       return { ...state, items: [...state.items, { kind: "notice", text: COMPACTION_NOTICES[action.data.trigger] }] };
     case "local_command_output":
@@ -891,6 +896,7 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
             {state.context ? (
               <ContextDonut percentage={state.context.percentage} onClick={() => setContextOpen(true)} />
             ) : null}
+            {state.limits ? <LimitsDonut limits={state.limits} onClick={() => setUsageOpen(true)} /> : null}
             <button
               type="button"
               className={`${styles.badge} ${styles.modelBadge}`}

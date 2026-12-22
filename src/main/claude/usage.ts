@@ -5,7 +5,13 @@
 
 import type { AccountInfo, SDKControlGetUsageResponse } from "@anthropic-ai/claude-agent-sdk";
 
-import type { ClusterUsageResponse, UsageContributing, UsageWindow } from "../../common/protocol";
+import type {
+  ClusterUsageResponse,
+  PlanLimit,
+  PlanLimits,
+  UsageContributing,
+  UsageWindow,
+} from "../../common/protocol";
 
 /** Human-readable auth method from the account's active API backend. */
 function authMethodLabel(account: AccountInfo | undefined): string | undefined {
@@ -63,6 +69,18 @@ function toWindows(limits: RateLimits | null | undefined): UsageWindow[] {
     toWindow("Weekly Sonnet", limits.seven_day_sonnet),
   ];
   return windows.filter((window): window is UsageWindow => window !== undefined);
+}
+
+function toPlanLimit(source: Window | null | undefined): PlanLimit | null {
+  if (source?.utilization == null) return null;
+  return { utilization: source.utilization, resetsAt: source.resets_at ?? null };
+}
+
+/** The limits for the composer donut; `undefined` when the plan has limits but they could not be read. */
+export function buildPlanLimits(usage: SDKControlGetUsageResponse): PlanLimits | undefined {
+  if (!usage.rate_limits_available) return { fiveHour: null, sevenDay: null };
+  if (!usage.rate_limits) return undefined;
+  return { fiveHour: toPlanLimit(usage.rate_limits.five_hour), sevenDay: toPlanLimit(usage.rate_limits.seven_day) };
 }
 
 type BehaviorWindow = NonNullable<SDKControlGetUsageResponse["behaviors"]>["day"];

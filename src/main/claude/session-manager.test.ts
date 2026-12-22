@@ -193,6 +193,39 @@ describe("cluster rules", () => {
   });
 });
 
+describe("limits of the plan", () => {
+  const usage = (utilization: number) => ({
+    rate_limits_available: true,
+    rate_limits: { five_hour: null, seven_day: { utilization, resets_at: null } },
+  });
+
+  it("show in every chat after a turn of one of them, and in a chat opened later", async () => {
+    const manager = makeManager();
+    const shown: Record<string, unknown[]> = { a: [], b: [], c: [] };
+    const open = (id: string) =>
+      manager.subscribe(id, (event) => {
+        if (event.type === "limits") shown[id].push(event.data.sevenDay?.utilization);
+      });
+    open("a");
+    open("b");
+    await manager.sendMessage("a", "hello");
+    const q = sdk.queries[0] as unknown as Record<string, unknown> & { emit(message: unknown): void };
+    const read = vi.fn(async () => usage(41));
+    q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET = read;
+    q.emit({ type: "result", subtype: "success" });
+    await flush();
+    expect(read).toHaveBeenCalledExactlyOnceWith({ skipBehaviors: true });
+    open("c");
+    expect(shown).toEqual({ a: [41], b: [41], c: [41] });
+
+    // A failure keeps the last known limits.
+    read.mockRejectedValueOnce(new Error("no"));
+    q.emit({ type: "result", subtype: "success" });
+    await flush();
+    expect(shown.a).toEqual([41]);
+  });
+});
+
 describe("session start", () => {
   it("gives two concurrent model requests on a fresh session the catalog, from one query", async () => {
     const manager = makeManager();

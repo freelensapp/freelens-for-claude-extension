@@ -92,7 +92,13 @@ You can also build and pack the extension yourself — see
   subagent are nested under the card that delegated to them.
 - A **context donut** in the composer showing how full the context window
   is; clicking it opens a per-category token breakdown.
-- **Model** and **effort** badges next to the donut, showing what the next
+- A **limits donut** next to it with the limits of the Claude subscription: the
+  outer ring is the 7-day limit, the inner one the 5-hour limit. The label
+  names the one closer to its end, the tooltip shows when each resets, and
+  clicking it opens **Account & Usage**. It is updated after each answer, so
+  usage from elsewhere shows with the next one. Without a subscription there
+  are no such limits and no donut.
+- **Model** and **effort** badges next to the donuts, showing what the next
   turn will use; clicking one opens its dialog.
 - Context compaction, automatic or on demand, with a notice in the
   transcript when it happens. A long conversation left idle for about an

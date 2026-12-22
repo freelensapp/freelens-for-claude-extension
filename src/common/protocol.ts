@@ -92,6 +92,20 @@ export interface ClusterUsageResponse {
   error?: string;
 }
 
+/** One limit of the Claude plan. */
+export interface PlanLimit {
+  /** Percentage of the limit in use, 0-100. */
+  utilization: number;
+  /** ISO timestamp of the end of the window, `null` when it is not known. */
+  resetsAt: string | null;
+}
+
+/** The limits of the Claude plan; `null` for one that the plan does not have, both without a plan. */
+export interface PlanLimits {
+  fiveHour: PlanLimit | null;
+  sevenDay: PlanLimit | null;
+}
+
 /** One category in the context-window breakdown (mirrors Claude Code `/context`). */
 export interface ContextCategory {
   /** e.g. "System prompt", "System tools", "MCP tools", "Memory files", "Skills", "Messages". */
@@ -310,6 +324,12 @@ export interface SessionEventMap {
    * subscribers. Absent on Claude Code builds without the context API.
    */
   context: { percentage: number; totalTokens: number; maxTokens: number; model: string };
+  /**
+   * The limits of the Claude plan for the composer donut, refreshed when a session
+   * starts and after each turn of any cluster, as every chat uses the same account.
+   * Not persisted. Absent when Claude Code cannot report them.
+   */
+  limits: PlanLimits;
   /** Native Claude Code conversation compaction; `idle` is the one the extension starts while the user is away. */
   compaction: { trigger: "manual" | "auto" | "idle"; preTokens: number };
   /** `canRetry` marks errors a Retry button can re-run (a user turn exists). */
