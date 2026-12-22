@@ -176,7 +176,11 @@ export class PermissionBroker {
     const behavior = await new Promise<PermissionBehavior>((resolve) => {
       this.pending.set(requestId, { resolve });
       if (signal) {
-        const aborted = () => this.settle(requestId, "deny", "aborted", this.isRemote() ? { remote: true } : undefined);
+        // An answer from the remote client comes as an abort too, so no reason that calls it one.
+        const aborted = () =>
+          this.isRemote()
+            ? this.settle(requestId, "deny", undefined, { remote: true })
+            : this.settle(requestId, "deny", "aborted");
         if (signal.aborted) aborted();
         else signal.addEventListener("abort", aborted, { once: true });
       }

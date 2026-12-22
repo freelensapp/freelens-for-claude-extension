@@ -74,6 +74,43 @@ describe("createKubeMcpServer", () => {
     expect(loaded.map((tool) => tool.name)).toEqual(["freelens_app_info"]);
   });
 
+  it("reports a call that Claude Code cancels, and stops its kubectl from starting", async () => {
+    vi.mocked(Main.Shell.getEnvironment).mockResolvedValue({});
+    let ready = (_path: string) => {};
+    vi.mocked(Main.Shell.getKubectlPath).mockReturnValue(
+      new Promise((resolve) => {
+        ready = resolve;
+      }),
+    );
+    const cancelled: string[] = [];
+    const client = { clusterId: "c1", ensureConnected: () => {} } as unknown as KubeClient;
+    const registry = new ProcessRegistry();
+    const add = vi.spyOn(registry, "add");
+    const { deliver } = await connect(
+      createKubeMcpServer(
+        client,
+        () => ({ extension: { name: "test", version: "1" } }),
+        undefined,
+        registry,
+        undefined,
+        (callId) => cancelled.push(callId),
+      ),
+    );
+    const params = { name: "freelens_kubectl", arguments: { args: ["version"] } };
+    deliver({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { ...params, _meta: { "claudecode/toolUseId": "toolu_2" } },
+    });
+    await vi.waitFor(() => expect(Main.Shell.getKubectlPath).toHaveBeenCalled());
+    deliver({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 2 } });
+    await vi.waitFor(() => expect(cancelled).toEqual(["toolu_2"]));
+    ready("/nowhere/kubectl");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(add).not.toHaveBeenCalled();
+  });
+
   // The SDK's own MCP server, sent a request as Claude Code sends it: the
   // handler of a tool gets the request's `_meta` in `extra`.
   it("reports the preparation of a kubectl call under the tool_use id of the request's _meta", async () => {

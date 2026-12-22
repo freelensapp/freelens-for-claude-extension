@@ -79,10 +79,15 @@ export class PreparationProgress implements PreparationReports {
    * preparation itself goes on.
    */
   stopAll(): void {
-    for (const [callId, preparation] of [...this.preparations]) {
-      const visible = preparation.shown || preparation.problems.length > 0;
-      this.end(callId, preparation, visible ? { state: "stopped" } : undefined);
-    }
+    for (const callId of [...this.preparations.keys()]) this.stop(callId);
+  }
+
+  /** The same for one call. */
+  stop(callId: string): void {
+    const preparation = this.preparations.get(callId);
+    if (!preparation) return;
+    const visible = preparation.shown || preparation.problems.length > 0;
+    this.end(callId, preparation, visible ? { state: "stopped" } : undefined);
   }
 
   /** Drop every preparation without an event, when the session goes away. */
