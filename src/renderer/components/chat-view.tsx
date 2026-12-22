@@ -8,7 +8,7 @@ import { observer } from "mobx-react";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { PreferencesStore } from "../../common/preferences-store";
 import { BUILTIN_PROMPT_SHORTCUTS, parsePromptShortcuts } from "../../common/prompt-shortcuts";
-import { MODEL_CHOICES } from "../../common/protocol";
+import { MODEL_CHOICES, PERMISSION_MODES } from "../../common/protocol";
 import { pendingPrompt } from "../api/pending-prompt";
 import styles from "./chat-view.module.scss";
 import { CommandMenu } from "./command-menu";
@@ -71,7 +71,7 @@ type ChatItem =
       kind: "permission";
       requestId: string;
       request: PermissionRequest;
-      resolution?: { behavior: PermissionBehavior; reason?: string; stopped?: boolean };
+      resolution?: { behavior: PermissionBehavior; reason?: string; stopped?: boolean; automatic?: boolean };
     };
 
 interface UsageTotals {
@@ -104,7 +104,7 @@ const initialState: ChatState = {
   draft: "",
   draftReasoning: "",
   working: false,
-  mode: "approve",
+  mode: "manual",
   resumed: false,
 };
 
@@ -266,6 +266,7 @@ function reducer(state: ChatState, action: ChatAction): ChatState {
                   behavior: action.data.behavior,
                   reason: action.data.reason,
                   stopped: action.data.stopped,
+                  automatic: action.data.automatic,
                 },
               }
             : item,
@@ -319,11 +320,50 @@ function reducer(state: ChatState, action: ChatAction): ChatState {
   }
 }
 
-const MODE_LABELS: Record<PermissionMode, string> = {
-  readOnly: "Read-only",
-  approve: "Approve",
-  acceptAll: "Accept all",
+/** The name of each permission mode and its rule, shown as the tooltip of the selector and of its options. */
+const MODES: Record<PermissionMode, { label: string; description: string }> = {
+  autoReadOnly: {
+    label: "Auto read-only",
+    description:
+      "Claude reads without asking, including pod logs and kubectl or helm read commands. " +
+      "Everything else is refused, including tools of external MCP servers.",
+  },
+  manual: {
+    label: "Manual",
+    description:
+      "Claude asks before every change, every kubectl or helm command and every tool of an external MCP server. " +
+      "It asks before reading pod logs too, unless that is turned off in the preferences.",
+  },
+  acceptReads: {
+    label: "Accept reads",
+    description:
+      "Claude reads without asking, including pod logs and kubectl or helm read commands. " +
+      "It asks before everything else, including tools of external MCP servers.",
+  },
+  auto: {
+    label: "Auto",
+    description:
+      "Claude reads and changes the cluster without asking, and uses tools of external MCP servers. It still asks " +
+      "before a deletion and before a kubectl or helm command not known to be safe. " +
+      "This mode is not remembered after a restart of Freelens.",
+  },
+  yolo: {
+    label: "YOLO",
+    description:
+      "Claude never asks, not even before it deletes something. " +
+      "This mode is not remembered after a restart of Freelens.",
+  },
 };
+
+function modeClassName(mode: PermissionMode): string {
+  if (mode === "yolo") return `${styles.modeSelect} ${styles.modeDanger}`;
+  if (mode === "auto") return `${styles.modeSelect} ${styles.modeWarning}`;
+  return styles.modeSelect;
+}
+
+function modeTooltip(mode: PermissionMode): string {
+  return `${MODES[mode].label}: ${MODES[mode].description}`;
+}
 
 function ToolNotice({ label }: { label: string }) {
   return <div className={styles.toolNotice}>{label}</div>;
@@ -370,7 +410,7 @@ function ReasoningFold({ reasoning, hasAnswer }: { reasoning: string; hasAnswer:
   );
 }
 
-// An observer: the shortcut chips read PreferencesStore, which follows the
+// An observer: the shortcut chips and the permission modes read PreferencesStore, which follows the
 // preferences page through the host's store sync.
 export const ChatView = observer(function ChatView({ clusterId, client }: ChatViewProps) {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -643,12 +683,13 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
   const switchModelLabel = activeModelResolved ? `Switch model (${activeModelResolved})...` : "Switch model...";
   const effortLabel = `Effort (${EFFORT_TITLES[state.effort ?? "high"]})...`;
 
+  const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+  const modes = PERMISSION_MODES.filter(
+    (mode) => mode !== "yolo" || preferences.yoloModeEnabled || state.mode === mode,
+  );
   // Quick-prompt chips: the built-ins plus any user-defined entries. Shown only
   // when the input is empty and no turn is in flight.
-  const shortcuts = [
-    ...BUILTIN_PROMPT_SHORTCUTS,
-    ...parsePromptShortcuts(PreferencesStore.getInstanceOrCreate<PreferencesStore>().promptShortcuts),
-  ];
+  const shortcuts = [...BUILTIN_PROMPT_SHORTCUTS, ...parsePromptShortcuts(preferences.promptShortcuts)];
   const showShortcuts = input.trim().length === 0 && !state.working;
 
   return (
@@ -815,15 +856,15 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
           </div>
           <div className={styles.composerRight}>
             <select
-              className={state.mode === "acceptAll" ? `${styles.modeSelect} ${styles.modeWarning}` : styles.modeSelect}
+              className={modeClassName(state.mode)}
               value={state.mode}
               onChange={changeMode}
-              title="Approval mode"
-              aria-label="Approval mode"
+              title={modeTooltip(state.mode)}
+              aria-label="Permission mode"
             >
-              {(Object.keys(MODE_LABELS) as PermissionMode[]).map((mode) => (
-                <option key={mode} value={mode}>
-                  {MODE_LABELS[mode]}
+              {modes.map((mode) => (
+                <option key={mode} value={mode} title={modeTooltip(mode)}>
+                  {MODES[mode].label}
                 </option>
               ))}
             </select>

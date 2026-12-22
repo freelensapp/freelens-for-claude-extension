@@ -45,7 +45,7 @@ const sessionManager = {
   interrupt: vi.fn(async () => {}),
   dispose: vi.fn(async () => {}),
   disposeAll: vi.fn(async () => {}),
-  setPermissionMode: vi.fn(() => {}),
+  setPermissionMode: vi.fn(() => true),
   setModel: vi.fn(() => {}),
   setEffort: vi.fn(() => {}),
   retry,
@@ -225,9 +225,15 @@ describe("permission routes", () => {
   });
 
   it("accepts a valid permission mode", async () => {
-    const response = await authedPost("/clusters/c1/permission-mode", { mode: "acceptAll" });
+    const response = await authedPost("/clusters/c1/permission-mode", { mode: "auto" });
     expect(response.status).toBe(200);
-    expect(sessionManager.setPermissionMode).toHaveBeenCalledWith("c1", "acceptAll");
+    expect(sessionManager.setPermissionMode).toHaveBeenCalledWith("c1", "auto");
+  });
+
+  it("refuses a permission mode that the session manager does not accept", async () => {
+    vi.mocked(sessionManager.setPermissionMode).mockReturnValueOnce(false);
+    const response = await authedPost("/clusters/c1/permission-mode", { mode: "yolo" });
+    expect(response.status).toBe(403);
   });
 
   it("rejects an invalid permission mode", async () => {

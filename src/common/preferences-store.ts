@@ -31,6 +31,8 @@ export interface PreferencesStoreModel {
   mcpConfiguration: string;
   /** Let Claude delegate deep read-only investigations to the cluster-analyzer subagent. */
   subagentsEnabled: boolean;
+  /** Offer the YOLO permission mode, which never asks for an approval, in the chat. */
+  yoloModeEnabled: boolean;
   /** JSON array of { "title", "prompt" } rendered as quick-prompt chips above the input. */
   promptShortcuts: string;
 }
@@ -49,6 +51,7 @@ export interface PreferencesState {
   readonly mcpEnabled: boolean;
   readonly mcpConfiguration: string;
   readonly subagentsEnabled: boolean;
+  readonly yoloModeEnabled: boolean;
   readonly promptShortcuts: string;
 }
 
@@ -64,6 +67,7 @@ const defaults: PreferencesStoreModel = {
   mcpEnabled: false,
   mcpConfiguration: DEFAULT_MCP_CONFIGURATION,
   subagentsEnabled: true,
+  yoloModeEnabled: false,
   promptShortcuts: "[]",
 };
 
@@ -76,6 +80,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
   mcpEnabled = defaults.mcpEnabled;
   mcpConfiguration = defaults.mcpConfiguration;
   subagentsEnabled = defaults.subagentsEnabled;
+  yoloModeEnabled = defaults.yoloModeEnabled;
   promptShortcuts = defaults.promptShortcuts;
 
   constructor() {
@@ -94,6 +99,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       mcpEnabled: observable,
       mcpConfiguration: observable,
       subagentsEnabled: observable,
+      yoloModeEnabled: observable,
       promptShortcuts: observable,
     });
   }
@@ -107,6 +113,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
     this.mcpEnabled = model.mcpEnabled ?? defaults.mcpEnabled;
     this.mcpConfiguration = model.mcpConfiguration ?? defaults.mcpConfiguration;
     this.subagentsEnabled = model.subagentsEnabled ?? defaults.subagentsEnabled;
+    this.yoloModeEnabled = model.yoloModeEnabled ?? defaults.yoloModeEnabled;
     this.promptShortcuts = model.promptShortcuts ?? defaults.promptShortcuts;
   }
 
@@ -120,6 +127,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       mcpEnabled: this.mcpEnabled,
       mcpConfiguration: this.mcpConfiguration,
       subagentsEnabled: this.subagentsEnabled,
+      yoloModeEnabled: this.yoloModeEnabled,
       promptShortcuts: this.promptShortcuts,
     };
   }

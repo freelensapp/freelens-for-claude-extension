@@ -30,7 +30,7 @@ const patchInput = {
 };
 
 describe("PermissionBroker", () => {
-  it("approve mode: allow resolves the request and reports the requestId", async () => {
+  it("manual mode: allow resolves the request and reports the requestId", async () => {
     const { broker, events } = makeBroker();
     const decision = broker.decideMutating("freelens_patch_resource", patchInput);
     // The request is emitted synchronously before the await settles.
@@ -41,10 +41,11 @@ describe("PermissionBroker", () => {
 
     expect(broker.resolve(requestId, "allow")).toBe("ok");
     expect(await decision).toEqual({ behavior: "allow" });
-    expect(events.some((e) => e.type === "permission_resolved")).toBe(true);
+    const resolved = events.find((e) => e.type === "permission_resolved");
+    expect(resolved?.data).toEqual({ requestId, behavior: "allow", reason: undefined });
   });
 
-  it("approve mode: deny returns the exact denial message", async () => {
+  it("manual mode: deny returns the exact denial message", async () => {
     const { broker, events } = makeBroker();
     const decision = broker.decideMutating("freelens_delete_pod", { namespace: "default", name: "web", mode: "evict" });
     await Promise.resolve();
@@ -56,17 +57,17 @@ describe("PermissionBroker", () => {
     expect(await decision).toEqual({ behavior: "deny", message: "The user denied the action." });
   });
 
-  it("readOnly mode denies without emitting a request", async () => {
+  it("autoReadOnly mode denies without emitting a request", async () => {
     const { broker, events } = makeBroker();
-    broker.setMode("readOnly");
+    broker.setMode("autoReadOnly");
     const decision = await broker.decideMutating("freelens_patch_resource", patchInput);
     expect(decision.behavior).toBe("deny");
     expect(events.some((e) => e.type === "permission_request")).toBe(false);
   });
 
-  it("acceptAll mode emits a request+resolved pair and auto-allows", async () => {
+  it("auto mode emits a request+resolved pair and auto-allows", async () => {
     const { broker, events } = makeBroker();
-    broker.setMode("acceptAll");
+    broker.setMode("auto");
     const decision = await broker.decideMutating("freelens_rollout_restart", {
       kind: "Deployment",
       namespace: "default",
@@ -78,7 +79,7 @@ describe("PermissionBroker", () => {
       SessionEvent,
       { type: "permission_resolved" }
     >;
-    expect(resolved.data.behavior).toBe("allow");
+    expect(resolved.data).toMatchObject({ behavior: "allow", automatic: true });
   });
 
   it("captures a backup and computes a diff only for updates", async () => {
@@ -147,16 +148,15 @@ describe("PermissionBroker", () => {
 
   it("setMode emits session_meta with the new mode", () => {
     const { broker, events } = makeBroker();
-    broker.setMode("readOnly");
+    broker.setMode("autoReadOnly");
     const meta = events.find((e) => e.type === "session_meta") as Extract<SessionEvent, { type: "session_meta" }>;
-    expect(meta.data.permissionMode).toBe("readOnly");
+    expect(meta.data.permissionMode).toBe("autoReadOnly");
   });
 
   const podLogsInput = { namespace: "default", name: "web" };
 
-  it("consent-required read tool prompts in readOnly mode instead of being denied", async () => {
+  it("a gated read prompts in manual mode", async () => {
     const { broker, events } = makeBroker();
-    broker.setMode("readOnly");
     const decision = broker.decideReadWithConsent("freelens_pod_logs", podLogsInput);
     await Promise.resolve();
     const request = events.find((e) => e.type === "permission_request") as Extract<
@@ -168,18 +168,39 @@ describe("PermissionBroker", () => {
     expect(await decision).toEqual({ behavior: "allow" });
   });
 
-  it("acceptAll auto-approves a consent-required read tool", async () => {
+  it.each(["autoReadOnly", "acceptReads", "auto", "yolo"] as const)(
+    "a gated read runs without a card in %s mode",
+    async (mode) => {
+      const { broker, events } = makeBroker();
+      broker.setMode(mode);
+      const decision = await broker.decideReadWithConsent("freelens_pod_logs", podLogsInput);
+      expect(decision).toEqual({ behavior: "allow" });
+      expect(events.some((e) => e.type === "permission_request")).toBe(false);
+    },
+  );
+
+  it.each([
+    ["acceptReads", "freelens_patch_resource", patchInput],
+    ["auto", "freelens_delete_resource", { apiVersion: "v1", kind: "Pod", namespace: "default", name: "web" }],
+  ] as const)("%s mode asks before %s", async (mode, tool, input) => {
     const { broker, events } = makeBroker();
-    broker.setMode("acceptAll");
-    const decision = await broker.decideReadWithConsent("freelens_pod_logs", podLogsInput);
-    expect(decision).toEqual({ behavior: "allow" });
-    expect(events.filter((e) => e.type === "permission_request")).toHaveLength(1);
+    broker.setMode(mode);
+    const decision = broker.decideMutating(tool, input);
+    await Promise.resolve();
+    await Promise.resolve();
+    const request = events.find((e) => e.type === "permission_request") as Extract<
+      SessionEvent,
+      { type: "permission_request" }
+    >;
+    expect(request).toBeDefined();
+    broker.resolve(request.data.requestId, "deny");
+    expect((await decision).behavior).toBe("deny");
   });
 
   const mcpTool = "mcp__github__search_issues";
   const mcpInput = { query: "is:open" };
 
-  it("external mcp tools prompt in approve mode with a USE MCP TOOL title", async () => {
+  it("external mcp tools prompt in manual mode with a USE MCP TOOL title", async () => {
     const { broker, events } = makeBroker();
     const decision = broker.decideMutating(mcpTool, mcpInput);
     await Promise.resolve();
@@ -194,17 +215,28 @@ describe("PermissionBroker", () => {
     expect(await decision).toEqual({ behavior: "allow" });
   });
 
-  it("external mcp tools are denied in readOnly mode", async () => {
+  it("yolo mode runs a destructive call without waiting, and records it", async () => {
     const { broker, events } = makeBroker();
-    broker.setMode("readOnly");
+    broker.setMode("yolo");
+    const decision = await broker.decideMutating("freelens_kubectl", { args: ["delete", "pod", "web"] });
+    expect(decision).toEqual({ behavior: "allow" });
+    expect(events.filter((e) => e.type === "permission_request")).toHaveLength(1);
+    const resolved = events.filter((e) => e.type === "permission_resolved");
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0].data).toMatchObject({ behavior: "allow", automatic: true });
+  });
+
+  it("external mcp tools are denied in autoReadOnly mode", async () => {
+    const { broker, events } = makeBroker();
+    broker.setMode("autoReadOnly");
     const decision = await broker.decideMutating(mcpTool, mcpInput);
     expect(decision.behavior).toBe("deny");
     expect(events.some((e) => e.type === "permission_request")).toBe(false);
   });
 
-  it("external mcp tools are auto-approved in acceptAll mode", async () => {
+  it("external mcp tools are auto-approved in auto mode", async () => {
     const { broker, events } = makeBroker();
-    broker.setMode("acceptAll");
+    broker.setMode("auto");
     const decision = await broker.decideMutating(mcpTool, mcpInput);
     expect(decision).toEqual({ behavior: "allow" });
     expect(events.filter((e) => e.type === "permission_request")).toHaveLength(1);

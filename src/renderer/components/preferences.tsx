@@ -28,6 +28,7 @@ export function PreferencesInput() {
   const [mcpEnabled, setMcpEnabled] = useState(prefs.mcpEnabled);
   const [mcpConfiguration, setMcpConfiguration] = useState(prefs.mcpConfiguration);
   const [subagentsEnabled, setSubagentsEnabled] = useState(prefs.subagentsEnabled);
+  const [yoloModeEnabled, setYoloModeEnabled] = useState(prefs.yoloModeEnabled);
   const [promptShortcuts, setPromptShortcuts] = useState(prefs.promptShortcuts);
 
   const onPathChange = (value: string) => {
@@ -70,6 +71,11 @@ export function PreferencesInput() {
   const onSubagentsEnabledChange = (checked: boolean) => {
     setSubagentsEnabled(checked);
     prefs.subagentsEnabled = checked;
+  };
+
+  const onYoloModeEnabledChange = (checked: boolean) => {
+    setYoloModeEnabled(checked);
+    prefs.yoloModeEnabled = checked;
   };
 
   const onPromptShortcutsBlur = () => {
@@ -116,7 +122,18 @@ export function PreferencesInput() {
         </Switch>
         <div className={styles.hint}>
           Pod logs can contain secrets or personal data. When enabled, the agent asks for confirmation before reading
-          container logs.
+          container logs in the Manual mode; the other modes never ask before a read.
+        </div>
+      </div>
+
+      <div className={styles.field}>
+        <Switch checked={yoloModeEnabled} onChange={onYoloModeEnabledChange}>
+          Offer the YOLO mode
+        </Switch>
+        <div className={styles.hint}>
+          Adds a permission mode to the chat in which the agent never asks, not even before it deletes something. Text
+          in logs or resources can mislead the agent, and nothing stops it then. Turning this off returns every chat in
+          the YOLO mode to Manual.
         </div>
       </div>
 
@@ -137,7 +154,8 @@ export function PreferencesInput() {
           Enable MCP servers
         </Switch>
         <div className={styles.hint}>
-          Extra MCP servers are started with each new session and their tools always require approval.
+          Extra MCP servers are started with each new session and their tools require approval, except in the Auto and
+          YOLO modes, and are refused in the Auto read-only mode.
         </div>
       </div>
 

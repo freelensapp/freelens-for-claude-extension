@@ -334,15 +334,15 @@ describe("broker gating for freelens_kubectl", () => {
 
   const input = { args: ["delete", "pod", "web"] };
 
-  it("denies in readOnly mode without a request", async () => {
+  it("denies in autoReadOnly mode without a request", async () => {
     const { broker, events } = makeBroker();
-    broker.setMode("readOnly");
+    broker.setMode("autoReadOnly");
     const decision = await broker.decideMutating("freelens_kubectl", input);
     expect(decision.behavior).toBe("deny");
     expect(events.some((e) => e.type === "permission_request")).toBe(false);
   });
 
-  it("prompts in approve mode with a RUN KUBECTL title", async () => {
+  it("prompts in manual mode with a RUN KUBECTL title", async () => {
     const { broker, events } = makeBroker();
     const decision = broker.decideMutating("freelens_kubectl", input);
     await Promise.resolve();
@@ -355,10 +355,12 @@ describe("broker gating for freelens_kubectl", () => {
     expect(await decision).toEqual({ behavior: "allow" });
   });
 
-  it("auto-approves in acceptAll mode", async () => {
+  it("auto-approves in auto mode", async () => {
     const { broker, events } = makeBroker();
-    broker.setMode("acceptAll");
-    const decision = await broker.decideMutating("freelens_kubectl", input);
+    broker.setMode("auto");
+    const decision = await broker.decideMutating("freelens_kubectl", {
+      args: ["scale", "deployment/web", "--replicas=2"],
+    });
     expect(decision).toEqual({ behavior: "allow" });
     expect(events.filter((e) => e.type === "permission_request")).toHaveLength(1);
   });

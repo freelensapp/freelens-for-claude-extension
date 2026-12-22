@@ -49,6 +49,17 @@ describe("ChatView", () => {
     expect(screen.getByText("Check rollout")).toBeTruthy();
   });
 
+  it("offers the YOLO mode only while the preference allows it", async () => {
+    const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+    render(<ChatView clusterId="cluster-a" client={fakeClient()} />);
+    expect(screen.queryByRole("option", { name: "YOLO" })).toBeNull();
+
+    await act(async () => {
+      preferences.yoloModeEnabled = true;
+    });
+    expect(screen.getByRole("option", { name: "YOLO" })).toBeTruthy();
+  });
+
   it("shows the preparation of a kubectl call in its card until the call returns, and keeps a problem", async () => {
     let onEvent: ((event: SessionEvent) => void) | undefined;
     const client = {
