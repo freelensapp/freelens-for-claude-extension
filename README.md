@@ -51,7 +51,7 @@ affiliation with Anthropic.
 
 ## Installation
 
-Once published, install from the Freelens **Extensions** page by npm name:
+Install it from the Freelens **Extensions** page by npm name:
 
 ```text
 @freelensapp/for-claude-extension
@@ -75,9 +75,8 @@ You can also build and pack the extension yourself — see
    preference, then reopen the page.
 4. Send your first message — either a quick-prompt chip (for example
    "Check cluster health") or free text.
-5. From any resource list you can also open the menu of a Pod, Deployment,
-   DaemonSet, StatefulSet, Service, Node, or Event and choose **Ask
-   Claude** (see below).
+5. You can also open the menu of an object in a resource list, such as a Pod, a
+   Deployment or an Event, and choose **Ask Claude** (see below).
 
 ## Features
 
@@ -308,9 +307,9 @@ preferences.
 ### User MCP servers
 
 Opt in to your own MCP servers with Claude-Desktop-style JSON. They are
-additive to the built-in tools, and every external tool call requires
-approval. The **Available Tools** panel lists everything currently
-connected — built-in tools and each MCP server.
+additive to the built-in tools, and their calls count as changes: they ask for
+approval, are refused in Plan, and run without asking in Auto and YOLO. A
+server that does not connect shows as an error in the chat.
 
 ## Preferences reference
 
@@ -365,9 +364,10 @@ them.
   that select the API provider and authenticate to it are passed on (`env`,
   `modelOverrides`, `apiKeyHelper`, `awsAuthRefresh`,
   `awsCredentialExport`, `gcpAuthRefresh`, `proxyAuthHelper`), plus `model`
-  as the default of a chat that has no model selected. The file is read
-  when a session starts, so a change applies to the next new chat. The
-  keys reach Claude Code over its standard input, not on its command line.
+  and the effort levels as the defaults of a chat that has none selected. The
+  file is read when a session starts, so a change applies to the next new
+  chat. The keys reach Claude Code over its standard input, not on its command
+  line.
 - The permission broker is the single gate for every mutating,
   consent-gated, and external tool call.
 - `kubectl`/`helm` argv is validated: `--kubeconfig`, `--context`, and
