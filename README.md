@@ -186,9 +186,11 @@ The choice is remembered per cluster. To go back to the default, pick the
 #### Effort
 
 **Effort** sets how much reasoning Claude spends per turn: **Low**,
-**Medium**, **High**, **Extra High**, or **Max**, plus a **Default** row
-(High). A change applies to the running session immediately and is
-remembered per cluster.
+**Medium**, **High**, **Extra High**, or **Max**, plus a **Default** row:
+the level of your Claude Code settings (`~/.claude/settings.json`), or the
+default of the model when they have none. A change applies to the running
+session immediately and is remembered per cluster. The badge shows the level
+that Claude Code really uses, also after a change from the Claude app.
 
 ### Built-in tools
 

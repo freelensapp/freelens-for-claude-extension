@@ -107,6 +107,7 @@ interface ChatState {
   model?: string;
   resolvedModel?: string;
   effort?: EffortLevel;
+  appliedEffort?: EffortLevel | null;
   usage?: UsageTotals;
   context?: ContextUsage;
   limits?: PlanLimits;
@@ -311,6 +312,7 @@ function reducer(state: ChatState, action: ChatAction): ChatState {
         model: action.data.model,
         resolvedModel: action.data.resolvedModel,
         effort: action.data.effort,
+        appliedEffort: action.data.appliedEffort,
         // Keep previously-known commands when a later meta event omits them.
         slashCommands: action.data.slashCommands ?? state.slashCommands,
       };
@@ -752,7 +754,9 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
     ? (modelOptions.find((choice) => choice.value === state.model)?.resolvedModel ?? state.model)
     : defaultResolved;
   const switchModelLabel = activeModelResolved ? `Switch model (${activeModelResolved})...` : "Switch model...";
-  const effortTitle = EFFORT_TITLES[state.effort ?? "high"];
+  // What Claude Code applies can differ from what is selected: a model can lack the level, and a remote client can change it.
+  const effort = state.appliedEffort === undefined ? state.effort : state.appliedEffort;
+  const effortTitle = effort ? EFFORT_TITLES[effort] : effort === null ? "No effort" : "Default";
   const effortLabel = `Effort (${effortTitle})...`;
   // The badge has the catalog's name of the active model, the default's too;
   // an id that the catalog does not list shows as it is.
@@ -765,7 +769,8 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
     activeModelResolved ??
     "Default";
   const modelTooltip = `Model: ${activeModelResolved ?? "default"}${state.model || !activeModelResolved ? "" : " (default)"}`;
-  const effortTooltip = `Effort: ${effortTitle}${state.effort ? "" : " (default)"}`;
+  const effortSource = state.effort ? `${EFFORT_TITLES[state.effort]} selected` : "none selected";
+  const effortTooltip = `Effort: ${effortTitle}${state.effort && state.effort === effort ? "" : ` (${effortSource})`}`;
   const openModelSwitch = () => {
     loadModels();
     setModelSwitchOpen(true);
@@ -1033,7 +1038,12 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
         />
       ) : null}
       {effortSwitchOpen ? (
-        <EffortDialog current={state.effort} onSelect={changeEffort} onClose={() => setEffortSwitchOpen(false)} />
+        <EffortDialog
+          current={state.effort}
+          applied={state.appliedEffort}
+          onSelect={changeEffort}
+          onClose={() => setEffortSwitchOpen(false)}
+        />
       ) : null}
     </div>
   );

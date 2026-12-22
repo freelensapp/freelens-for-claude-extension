@@ -256,12 +256,22 @@ file of Claude Code (`settings.json` in `$CLAUDE_CONFIG_DIR`, else
 `awsAuthRefresh`, `awsCredentialExport`, `gcpAuthRefresh`,
 `proxyAuthHelper`) through the SDK's `settings` option; its `model` is the
 model of a chat with none selected, after the chat's selector and the
-default model preference. Do not switch to `settingSources: ["user"]`, and
-add a key to the allowlist only when it concerns nothing but the provider
-and its authentication. A missing file gives nothing; an unreadable or
+default model preference. Its `effortLevel`, and those that `/effort` saves by
+model in `modelSettings`, are the effort of a chat with none selected. Do not
+switch to `settingSources: ["user"]`, and add a key to the allowlist only when
+it concerns nothing but the provider and its authentication. A missing file gives nothing; an unreadable or
 invalid one gives nothing and logs one warning. Never log the file's values:
 `env` carries tokens and keys, and the JSON parser's message quotes the
 text around the error.
+
+The default effort depends on the model and on Claude Code, so the chat shows
+what `getSettings` reports as applied, not a level of its own; the method is in
+the SDK but not in its types. It is asked at the start of a session, after a
+change and after each turn, as a remote client can change it too. In a running
+session `applyFlagSettings({ effortLevel: null })` goes to the default of the
+model and drops the levels of the settings for good, for the models switched to
+later as well. So `applyEffort` gives the level of the settings by name, also
+after a change of the model.
 
 The settings go to Claude Code over stdin (`settingsDelivery: "initialize"`).
 The SDK's default, `argv`, puts them in one `--settings` argument, and every
