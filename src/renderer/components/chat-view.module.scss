@@ -18,18 +18,13 @@
   flex: 1 1 auto;
   overflow-y: auto;
   padding: 1rem;
+}
+
+// Apart from the scrolling box, so that a change of its height can be observed.
+.transcriptContent {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-
-  // In a scrollable flex column, items with the default flex-shrink:1 are
-  // compressed to fit the bounded height instead of overflowing; cards use
-  // overflow:hidden, which makes their flex min-height resolve to 0, so they
-  // can collapse to zero once the transcript fills up. Pin every item to its
-  // natural height and let the transcript scroll.
-  > * {
-    flex-shrink: 0;
-  }
 
   // Tool calls have no frame, so a wider gap sets a run of them apart from the
   // messages around it.

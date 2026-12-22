@@ -455,8 +455,12 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
   const [models, setModels] = useState<ModelChoice[] | null>(null);
   const [defaultResolvedModel, setDefaultResolvedModel] = useState<string | undefined>(undefined);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const lastScrollTop = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [atBottom, setAtBottom] = useState(true);
+  const atBottomRef = useRef(atBottom);
+  atBottomRef.current = atBottom;
   const workingRef = useRef(state.working);
   workingRef.current = state.working;
 
@@ -597,23 +601,42 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
     };
   }, [clusterId, client, epoch]);
 
+  const scrollToEnd = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight });
+    lastScrollTop.current = el.scrollTop;
+  };
+
   // Stick-to-bottom: only follow new content when the user is already parked
   // near the bottom; otherwise leave their scroll position alone.
   useEffect(() => {
-    if (atBottom) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+    if (atBottom) scrollToEnd();
   }, [state.items, state.draft, state.draftReasoning, atBottom]);
+
+  // The code editors get their height after the render that adds them, and the
+  // composer and the shortcuts take theirs from the transcript.
+  useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      if (atBottomRef.current) scrollToEnd();
+    });
+    if (scrollRef.current) observer.observe(scrollRef.current);
+    if (contentRef.current) observer.observe(contentRef.current);
+    return () => observer.disconnect();
+  }, []);
 
   const onTranscriptScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setAtBottom(distance < 80);
+    // Content that grew since the last scroll leaves a distance too; only a move up is the user's.
+    if (distance < 80) setAtBottom(true);
+    else if (el.scrollTop < lastScrollTop.current) setAtBottom(false);
+    lastScrollTop.current = el.scrollTop;
   };
 
   const jumpToLatest = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight });
+    scrollToEnd();
     setAtBottom(true);
   };
 
@@ -624,8 +647,6 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
     el.style.height = "auto";
     const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight) || 20;
     el.style.height = `${Math.min(el.scrollHeight, lineHeight * MAX_TEXTAREA_HEIGHT)}px`;
-    // The transcript shrinks as the composer grows, and no scroll event tells.
-    if (atBottom) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [input]);
 
   const newChat = async () => {
@@ -798,93 +819,95 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
     <div className={styles.chatView}>
       <div className={styles.transcriptWrap}>
         <div className={styles.transcript} ref={scrollRef} onScroll={onTranscriptScroll}>
-          {state.items.map((item, index) => {
-            const key = `${index}-${item.kind}`;
-            if (item.kind === "user") {
-              return <UserBubble key={key} id={`user-prompt-${index}`} text={item.text} timestamp={item.timestamp} />;
-            }
-            if (item.kind === "assistant") {
-              return (
-                <div key={key} className={styles.assistantBubble}>
-                  {item.reasoning ? (
-                    <ReasoningFold reasoning={item.reasoning} hasAnswer={item.text.length > 0} />
-                  ) : null}
-                  <Markdown>{item.text}</Markdown>
-                </div>
-              );
-            }
-            if (item.kind === "tool") {
-              return (
-                <ToolCard
-                  key={item.callId}
-                  toolName={item.toolName}
-                  input={item.input}
-                  result={item.result}
-                  outcome={item.outcome}
-                  childCalls={item.children}
-                  preparation={item.preparation}
-                />
-              );
-            }
-            if (item.kind === "tool_call") {
-              return <ToolNotice key={key} label={`Calling ${item.toolName}...`} />;
-            }
-            if (item.kind === "notice") {
-              return <ToolNotice key={key} label={item.text} />;
-            }
-            if (item.kind === "local_command") {
-              return (
-                <pre key={key} className={styles.localCommand}>
-                  {item.content}
-                </pre>
-              );
-            }
-            if (item.kind === "session_error") {
-              return (
-                <div key={key} className={styles.errorItem}>
-                  <div>{item.message}</div>
-                  {item.errorKind === "auth" ? (
-                    <div className={styles.errorHint}>
-                      Run <code>claude</code> in a terminal to log in, then start a new chat.
-                    </div>
-                  ) : null}
-                  {item.canRetry && index === lastIndex && !state.working ? (
-                    <button type="button" className={styles.retryButton} onClick={retry}>
-                      Retry
-                    </button>
-                  ) : null}
-                </div>
-              );
-            }
-            if (item.kind === "permission") {
-              return (
-                <PermissionDialog
-                  key={item.requestId}
-                  request={item.request}
-                  resolution={item.resolution}
-                  onResolve={(behavior) => resolvePermission(item.requestId, behavior)}
-                />
-              );
-            }
-            return <ToolNotice key={key} label={`${item.toolName} returned`} />;
-          })}
+          <div className={styles.transcriptContent} ref={contentRef}>
+            {state.items.map((item, index) => {
+              const key = `${index}-${item.kind}`;
+              if (item.kind === "user") {
+                return <UserBubble key={key} id={`user-prompt-${index}`} text={item.text} timestamp={item.timestamp} />;
+              }
+              if (item.kind === "assistant") {
+                return (
+                  <div key={key} className={styles.assistantBubble}>
+                    {item.reasoning ? (
+                      <ReasoningFold reasoning={item.reasoning} hasAnswer={item.text.length > 0} />
+                    ) : null}
+                    <Markdown>{item.text}</Markdown>
+                  </div>
+                );
+              }
+              if (item.kind === "tool") {
+                return (
+                  <ToolCard
+                    key={item.callId}
+                    toolName={item.toolName}
+                    input={item.input}
+                    result={item.result}
+                    outcome={item.outcome}
+                    childCalls={item.children}
+                    preparation={item.preparation}
+                  />
+                );
+              }
+              if (item.kind === "tool_call") {
+                return <ToolNotice key={key} label={`Calling ${item.toolName}...`} />;
+              }
+              if (item.kind === "notice") {
+                return <ToolNotice key={key} label={item.text} />;
+              }
+              if (item.kind === "local_command") {
+                return (
+                  <pre key={key} className={styles.localCommand}>
+                    {item.content}
+                  </pre>
+                );
+              }
+              if (item.kind === "session_error") {
+                return (
+                  <div key={key} className={styles.errorItem}>
+                    <div>{item.message}</div>
+                    {item.errorKind === "auth" ? (
+                      <div className={styles.errorHint}>
+                        Run <code>claude</code> in a terminal to log in, then start a new chat.
+                      </div>
+                    ) : null}
+                    {item.canRetry && index === lastIndex && !state.working ? (
+                      <button type="button" className={styles.retryButton} onClick={retry}>
+                        Retry
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              }
+              if (item.kind === "permission") {
+                return (
+                  <PermissionDialog
+                    key={item.requestId}
+                    request={item.request}
+                    resolution={item.resolution}
+                    onResolve={(behavior) => resolvePermission(item.requestId, behavior)}
+                  />
+                );
+              }
+              return <ToolNotice key={key} label={`${item.toolName} returned`} />;
+            })}
 
-          {state.draft || state.draftReasoning ? (
-            <div className={styles.assistantBubble}>
-              {state.draftReasoning ? (
-                <ReasoningFold reasoning={state.draftReasoning} hasAnswer={state.draft.length > 0} />
-              ) : null}
-              {state.draft ? <Markdown>{state.draft}</Markdown> : null}
-            </div>
-          ) : null}
+            {state.draft || state.draftReasoning ? (
+              <div className={styles.assistantBubble}>
+                {state.draftReasoning ? (
+                  <ReasoningFold reasoning={state.draftReasoning} hasAnswer={state.draft.length > 0} />
+                ) : null}
+                {state.draft ? <Markdown>{state.draft}</Markdown> : null}
+              </div>
+            ) : null}
 
-          {state.working && !state.draft && !state.draftReasoning ? (
-            <div className={styles.thinking} aria-label="Thinking">
-              <span />
-              <span />
-              <span />
-            </div>
-          ) : null}
+            {state.working && !state.draft && !state.draftReasoning ? (
+              <div className={styles.thinking} aria-label="Thinking">
+                <span />
+                <span />
+                <span />
+              </div>
+            ) : null}
+          </div>
         </div>
         {!atBottom ? (
           <button type="button" className={styles.jumpButton} onClick={jumpToLatest}>
