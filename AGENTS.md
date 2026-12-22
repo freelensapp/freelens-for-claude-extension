@@ -369,7 +369,12 @@ client must not get around `PermissionBroker`:
 
 An approval waits in the chat and at the remote client at once. The answer that
 comes from there reaches the session as an abort of the call's signal, which
-does not say how it was answered, so the card shows "Answered remotely". A
+does not say how it was answered, so the card shows "Answered remotely". A stop
+while the approval waits is the same abort. The `tool_use_result` of the call
+tells them apart (`refusalOf`): a short text for a stop, after which the card
+says "Stopped", and the text that the model gets for a denial, which shows on the
+call. The texts are not part of the SDK's API; when Claude Code changes them,
+a denied call shows as failed and the card stays "Answered remotely". A
 remote prompt arrives as a `user` message of the stream, but only with
 `--replay-user-messages`; without it the chat shows the answer alone, and
 nothing reports that. The prompts sent from the chat come back too, and are told
