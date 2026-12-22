@@ -220,6 +220,32 @@ describe("cluster rules", () => {
   });
 });
 
+describe("namespace filter", () => {
+  it("reaches Claude with the next prompt after a change, and again after a compaction", async () => {
+    const manager = makeManager();
+    await manager.sendMessage("n1", "hello");
+    const q = sdk.queries.at(-1);
+    const [hook] = q?.options.hooks.UserPromptSubmit[0].hooks ?? [];
+    const added = async (prompt: string) =>
+      (await hook({ hook_event_name: "UserPromptSubmit", prompt })).hookSpecificOutput?.additionalContext;
+
+    expect(await added("one")).toBeUndefined();
+    manager.setNamespaceView("other", { listed: ["x"], selected: ["x"] });
+    expect(await added("two")).toBeUndefined();
+    manager.setNamespaceView("n1", { listed: ["a", "b"], selected: ["a"] });
+    expect(await added("three")).toContain("to: a.");
+    expect(await added("four")).toBeUndefined();
+
+    q?.emit({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 1 } });
+    await flush();
+    expect(await added("five")).toContain("to: a.");
+    // The new conversation of a `/clear` knows nothing, and starts with all namespaces.
+    q?.emit({ type: "conversation_reset", new_conversation_id: "n", uuid: "u", session_id: "s" });
+    await flush();
+    expect(await added("six")).toContain("to: a.");
+  });
+});
+
 describe("limits of the plan", () => {
   const usage = (utilization: number) => ({
     rate_limits_available: true,

@@ -145,6 +145,7 @@ src/
       context.ts           # buildContextResponse: shape SDK getContextUsage() into ClusterContextResponse (drops free-space category)
       permission-broker.ts # permission modes + approval request/resolve (mutating + consent-required reads + external MCP tools); pending approvals resolved as stopped on Stop, calls the mode allowed as automatic
       preparation-progress.ts # kubectl preparation of a kubectl/helm call -> tool_progress events (250 ms throttle, stop on interrupt, replay)
+      namespace-context.ts # the namespace filter for the next prompt, when Claude was not told it yet
       idle-compaction.ts   # when an idle conversation is due for compaction (before the one-hour cache expires) and whether it is worth it
       mcp-config.ts        # parse/validate Claude-Desktop-style user MCP JSON into SDK server configs (never throws)
       subagents.ts         # cluster-analyzer definition: read-only investigator subagent
@@ -399,6 +400,15 @@ have no API: `spec.accessibleNamespaces` of the catalog entity holds only what
 the source of the entity gave. The filter offers exactly those namespaces when
 they are set, so the report carries its list too. `metadata.nodeCount` of
 `ClusterInfo` is declared, but the host never fills it in.
+
+The filter also goes to Claude with a prompt, without a call of the tool, as a
+question like "are there unhealthy pods?" gives no reason to call it. It is the
+`additionalContext` of a `UserPromptSubmit` hook, which covers the prompts of a
+remote client and leaves the message in the transcript as the user wrote it.
+`NamespaceContext` adds it only when it differs from what the conversation was
+last told, so it costs nothing while the filter shows all namespaces. After a
+compaction or a resume that is not known, so the next prompt tells it again,
+all namespaces included; after a clear it starts anew.
 
 Claude Code defers the MCP tools behind its tool search: until Claude looks a
 tool up, it sees the name and not the description. A tool that Claude has to
