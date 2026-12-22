@@ -18,6 +18,11 @@ minimumReleaseAgeExclude:
   # Electron ships the security releases of Chromium and Node, which Freelens
   # takes as soon as they are out.
   - electron
+  # Claude Agent SDK carries the Claude Code binary, whose updates can be
+  # security fixes. The binaries of the platforms are packages of their own,
+  # published with it.
+  - '@anthropic-ai/claude-agent-sdk'
+  - '@anthropic-ai/claude-agent-sdk-*'
 
 shellEmulator: true
 

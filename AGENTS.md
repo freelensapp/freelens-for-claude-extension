@@ -71,9 +71,12 @@ stack it was built with. `electron` is excluded too, every version of it, as
 in Freelens, which takes the security releases of Chromium and Node that
 Electron ships as soon as they are out: Renovate proposes the version as soon
 as Freelens has it on `main`, and `pnpm install` would otherwise fail on it
-for a day. An exact version that Freelens lets in early for a security fix is
-excluded here too, with the same comment; the entry goes once the version is
-older than the policy.
+for a day. Claude Agent SDK is excluded as well, with the packages of its
+binaries, as it carries the Claude Code binary, whose updates can be security
+fixes. `.renovaterc.json` lifts its own delay of npm updates for the SDK too;
+change both together. An exact version that Freelens lets in early for a
+security fix is excluded here too, with the same comment; the entry goes once
+the version is older than the policy.
 `strictPeerDependencies: true` makes `pnpm install` fail when the extension's
 own copy of a library it shares with the host is outside the peer range that
 `@freelensapp/extensions` declares for it (`react`, `react-dom`,
