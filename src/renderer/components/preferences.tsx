@@ -17,7 +17,7 @@ import styles from "./preferences.module.scss";
 
 import type { ChangeEvent } from "react";
 
-const { Input, Switch, SubTitle } = Renderer.Component;
+const { Input, MonacoEditor, Switch, SubTitle } = Renderer.Component;
 
 function store(): PreferencesStore {
   return PreferencesStore.getInstanceOrCreate<PreferencesStore>();
@@ -26,6 +26,42 @@ function store(): PreferencesStore {
 /** The auto-compact window as the input shows it: empty for the one of Claude Code. */
 function windowText(tokens: number): string {
   return tokens > 0 ? String(tokens) : "";
+}
+
+interface TextEditorProps {
+  id: string;
+  /** The accessible name; the title above the editor is not tied to it. */
+  label: string;
+  language: "json" | "plaintext";
+  value: string;
+  onChange: (value: string) => void;
+  height: number;
+}
+
+/** A field of several lines in the host's editor, laid out as in the host's "Debug pod" dialog. */
+function TextEditor({ id, label, language, value, onChange, height }: TextEditorProps) {
+  return (
+    <MonacoEditor
+      // Names the text model, which outlives the editor, so that opening the page again reuses it.
+      id={`for-claude-preferences-${id}`}
+      // The host types only the languages it adds to Monaco; without one it falls back to YAML.
+      language={language as "json"}
+      className={styles.editor}
+      // The `flex: 1` of the host's editor would override the height in the column of a field.
+      style={{ height, flex: "none" }}
+      options={{
+        ariaLabel: label,
+        lineNumbers: "off",
+        minimap: { enabled: false },
+        scrollBeyondLastLine: false,
+        // Lets the page scroll on once the editor has nothing more to scroll.
+        scrollbar: { alwaysConsumeMouseWheel: false },
+        wordWrap: language === "plaintext" ? "on" : "off",
+      }}
+      value={value}
+      onChange={onChange}
+    />
+  );
 }
 
 /** The preferences page body: all Freelens for Claude settings. */
@@ -56,9 +92,9 @@ export function PreferencesInput() {
     prefs.defaultModel = value;
   };
 
-  const onRulesBlur = () => {
-    // Commit the draft only on blur to avoid caret jumps while typing.
-    prefs.customAgentRules = customAgentRules;
+  const onRulesChange = (value: string) => {
+    setCustomAgentRules(value);
+    prefs.customAgentRules = value;
   };
 
   const onApprovalChange = (checked: boolean) => {
@@ -77,9 +113,9 @@ export function PreferencesInput() {
     prefs.mcpEnabled = checked;
   };
 
-  const onMcpConfigurationBlur = () => {
-    // Commit the draft only on blur to avoid caret jumps while typing.
-    prefs.mcpConfiguration = mcpConfiguration;
+  const onMcpConfigurationChange = (value: string) => {
+    setMcpConfiguration(value);
+    prefs.mcpConfiguration = value;
   };
 
   const onSubagentsEnabledChange = (checked: boolean) => {
@@ -111,9 +147,9 @@ export function PreferencesInput() {
     prefs.idleCompactionTokens = tokens;
   };
 
-  const onPromptShortcutsBlur = () => {
-    // Commit the draft only on blur to avoid caret jumps while typing.
-    prefs.promptShortcuts = promptShortcuts;
+  const onPromptShortcutsChange = (value: string) => {
+    setPromptShortcuts(value);
+    prefs.promptShortcuts = value;
   };
 
   return (
@@ -139,12 +175,13 @@ export function PreferencesInput() {
 
       <div className={styles.field}>
         <SubTitle title="Custom agent rules" />
-        <textarea
-          className={styles.textarea}
+        <TextEditor
+          id="rules"
+          label="Custom agent rules"
+          language="plaintext"
           value={customAgentRules}
-          rows={4}
-          onChange={(event) => setCustomAgentRules(event.target.value)}
-          onBlur={onRulesBlur}
+          onChange={onRulesChange}
+          height={100}
         />
         <div className={styles.hint}>Extra rules appended to the system prompt at the start of every new session.</div>
       </div>
@@ -194,12 +231,13 @@ export function PreferencesInput() {
 
       <div className={mcpEnabled ? styles.field : `${styles.field} ${styles.dimmed}`}>
         <SubTitle title="MCP JSON configuration" />
-        <textarea
-          className={`${styles.textarea} ${styles.mono}`}
+        <TextEditor
+          id="mcp"
+          label="MCP JSON configuration"
+          language="json"
           value={mcpConfiguration}
-          rows={8}
-          onChange={(event) => setMcpConfiguration(event.target.value)}
-          onBlur={onMcpConfigurationBlur}
+          onChange={onMcpConfigurationChange}
+          height={180}
         />
         <div className={styles.hint}>
           Claude Desktop format: an mcpServers object with command/args or url entries. Applied at the next new chat.
@@ -266,12 +304,13 @@ export function PreferencesInput() {
 
       <div className={styles.field}>
         <SubTitle title="Prompt shortcuts" />
-        <textarea
-          className={`${styles.textarea} ${styles.mono}`}
+        <TextEditor
+          id="shortcuts"
+          label="Prompt shortcuts"
+          language="json"
           value={promptShortcuts}
-          rows={4}
-          onChange={(event) => setPromptShortcuts(event.target.value)}
-          onBlur={onPromptShortcutsBlur}
+          onChange={onPromptShortcutsChange}
+          height={100}
         />
         <div className={styles.hint}>
           JSON array of {'{ "title", "prompt" }'} shown as chips above the message input.

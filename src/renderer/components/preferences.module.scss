@@ -38,12 +38,9 @@
   font: inherit;
 }
 
-.textarea {
+.editor {
   resize: vertical;
-  padding: 0.5em;
+  overflow: hidden;
+  border: 1px solid var(--borderFaintColor, rgba(127, 127, 127, 0.4));
   border-radius: 4px;
-  border: 1px solid rgba(127, 127, 127, 0.4);
-  background: rgba(127, 127, 127, 0.08);
-  color: inherit;
-  font-family: inherit;
 }
