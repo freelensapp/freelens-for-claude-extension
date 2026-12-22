@@ -311,6 +311,20 @@ describe("effort", () => {
     expect(lastMeta(events)).toEqual({ effort: undefined, applied: "low" });
   });
 
+  it("keeps the level after a change of the permission mode", async () => {
+    const manager = makeManager();
+    const events: SessionEvent[] = [];
+    manager.subscribe("e", (event) => events.push(event));
+    await manager.sendMessage("e", "go");
+    await flush();
+    manager.setPermissionMode("e", "plan");
+    expect(lastMeta(events)).toEqual({ effort: undefined, applied: "medium" });
+    manager.setEffort("e", "max");
+    await flush();
+    manager.setPermissionMode("e", "manual");
+    expect(lastMeta(events)).toEqual({ effort: "max", applied: "max" });
+  });
+
   it("goes back to the level of the user's settings for the model, and not to the default of the model", async () => {
     const saved = { effortLevel: "low", modelSettings: { "claude-opus-5-6": { effortLevel: "high" } } };
     writeFileSync(join(configDir, "settings.json"), JSON.stringify(saved));

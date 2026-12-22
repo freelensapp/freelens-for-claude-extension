@@ -9,6 +9,7 @@ import {
   type PermissionBehavior,
   type PermissionMode,
   type SessionEvent,
+  type SessionEventMap,
   sessionEvent,
 } from "../../common/protocol";
 import { type ApprovalTarget, describeApproval } from "../tools/approval";
@@ -58,8 +59,10 @@ export class PermissionBroker {
     private readonly emit: (event: SessionEvent) => void,
     private readonly captureBackup: (target: ApprovalTarget) => Promise<string | undefined>,
     private readonly newId: () => string,
-    private readonly getResumed: () => boolean = () => false,
-    private readonly getModelMeta: () => { model?: string; resolvedModel?: string } = () => ({}),
+    /** The rest of `session_meta`: the chat replaces all of it, so a field left out here is lost there. */
+    private readonly getSessionMeta: () => Omit<SessionEventMap["session_meta"], "permissionMode"> = () => ({
+      resumed: false,
+    }),
     /** Whether a remote client can answer too; its answer comes first as an abort of the call's signal. */
     private readonly isRemote: () => boolean = () => false,
   ) {}
@@ -70,9 +73,7 @@ export class PermissionBroker {
 
   setMode(mode: PermissionMode): void {
     this.mode = mode;
-    this.emit(
-      sessionEvent("session_meta", { permissionMode: mode, resumed: this.getResumed(), ...this.getModelMeta() }),
-    );
+    this.emit(sessionEvent("session_meta", { permissionMode: mode, ...this.getSessionMeta() }));
   }
 
   /**

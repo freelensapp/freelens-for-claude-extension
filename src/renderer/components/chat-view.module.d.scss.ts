@@ -2,6 +2,7 @@ declare const classNames: {
   readonly chatView: "chatView";
   readonly transcriptWrap: "transcriptWrap";
   readonly transcript: "transcript";
+  readonly transcriptContent: "transcriptContent";
   readonly userBubble: "userBubble";
   readonly assistantBubble: "assistantBubble";
   readonly jumpButton: "jumpButton";

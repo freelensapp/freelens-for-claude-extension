@@ -527,6 +527,10 @@ request goes to the new bridge.
   through the permission mode, and nothing has to be redacted. `ChatView` takes the prompt only after the first `status`
   event of its stream, as a chat that has just opened does not know yet whether a turn is running; during a turn the
   prompt goes to the composer.
+- The transcript follows its end while the user is there. A `MonacoEditor` gets its height only after the render that
+  adds it, and the scroll event of the render before can come after that. So `ChatView` scrolls on a change of size
+  (`ResizeObserver`), not only on a change of its state, and takes only a move up for the user's: a distance from the
+  end alone would stop the following, and leave an approval card below the visible part.
 - Components import their CSS module for the class names only, with no `?inline` import and no `<style>` tag; the rules
   reach the page through `renderer.css` (see "CSS").
 - SCSS modules get TypeScript declarations (`*.module.d.scss.ts`), written during the renderer build (see

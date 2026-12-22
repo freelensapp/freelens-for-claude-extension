@@ -26,15 +26,60 @@ function fakeClient(): BridgeClient {
 }
 
 describe("ChatView", () => {
+  let resized: () => void = () => {};
+
   beforeEach(() => {
     // jsdom lays nothing out and has no element scrolling; the transcript
     // scrolls to its end after every render.
     Element.prototype.scrollTo = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
   });
 
   afterEach(() => {
     PreferencesStore.resetInstance();
     Reflect.deleteProperty(Element.prototype, "scrollTo");
+    vi.unstubAllGlobals();
+  });
+
+  it("follows content that grows after its render, until the user scrolls up", () => {
+    PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+    const { container } = render(<ChatView clusterId="cluster-a" client={fakeClient()} />);
+    const transcript = container.querySelector('[class*="transcriptContent"]')?.parentElement;
+    if (!transcript) throw new Error("no transcript");
+    let height = 1000;
+    Object.defineProperties(transcript, {
+      scrollHeight: { get: () => height },
+      clientHeight: { value: 600 },
+      scrollTop: { value: 400, writable: true },
+      scrollTo: { value: ({ top }: { top: number }) => void (transcript.scrollTop = top - 600) },
+    });
+    fireEvent.scroll(transcript);
+
+    // An editor gets its height, and the event of the scroll before comes only then.
+    height = 2000;
+    fireEvent.scroll(transcript);
+    expect(screen.queryByText("Jump to latest")).toBeNull();
+    act(() => resized());
+    expect(transcript.scrollTop).toBe(1400);
+
+    transcript.scrollTop = 900;
+    fireEvent.scroll(transcript);
+    height = 2500;
+    act(() => resized());
+    expect(transcript.scrollTop).toBe(900);
+
+    fireEvent.click(screen.getByText("Jump to latest"));
+    expect(transcript.scrollTop).toBe(1900);
+    expect(screen.queryByText("Jump to latest")).toBeNull();
   });
 
   it("shows a user-defined shortcut chip once the preference changes", async () => {

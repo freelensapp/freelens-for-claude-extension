@@ -28,6 +28,7 @@ import {
   type RemoteControlState,
   type SessionErrorKind,
   type SessionEvent,
+  type SessionEventMap,
   sessionEvent,
   type ToolOutcome,
 } from "../../common/protocol";
@@ -354,8 +355,7 @@ class ClusterSession {
       (event) => this.emit(event),
       (target) => this.captureBackup(target),
       () => randomUUID(),
-      () => this.resumed,
-      () => ({ model: this.selectedModel, resolvedModel: this.resolvedModel }),
+      () => this.sessionMeta(),
       () => this.remoteControl.state !== "off",
     );
     // Restore the persisted permission mode (mutating setMode directly, without
@@ -415,8 +415,11 @@ class ClusterSession {
 
   /** Build a `session_meta` event carrying the current mode, resume flag, model, and effort. */
   private sessionMetaEvent(): SessionEvent {
-    return sessionEvent("session_meta", {
-      permissionMode: this.broker.getMode(),
+    return sessionEvent("session_meta", { permissionMode: this.broker.getMode(), ...this.sessionMeta() });
+  }
+
+  private sessionMeta(): Omit<SessionEventMap["session_meta"], "permissionMode"> {
+    return {
       resumed: this.resumed,
       model: this.selectedModel,
       resolvedModel: this.resolvedModel,
@@ -424,7 +427,7 @@ class ClusterSession {
       appliedEffort: this.appliedEffort,
       ...(this.slashCommands ? { slashCommands: this.slashCommands } : {}),
       ...(this.externalMcpServers ? { mcpServers: this.externalMcpServers } : {}),
-    });
+    };
   }
 
   getPermissionMode(): PermissionMode {
