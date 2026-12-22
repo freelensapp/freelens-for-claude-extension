@@ -31,9 +31,9 @@ affiliation with Anthropic.
 
 ## Requirements
 
-- **Freelens >= 2.0.0.** The extension uses the Freelens v2 extension API
-  and does not load in Freelens 1.x. Its continuous integration installs and
-  smoke-tests it against a Freelens build with that API.
+- **Freelens >= 2.2.0.** The extension uses the Freelens v2 extension API
+  and does not load in an earlier release. Its continuous integration
+  installs and smoke-tests it against a Freelens build with that API.
 - **Claude Code installed and logged in.** The extension drives the Claude
   Code binary found on your `PATH` (or at a path you set in preferences).
   Install it and run `claude` once in a terminal to authenticate.

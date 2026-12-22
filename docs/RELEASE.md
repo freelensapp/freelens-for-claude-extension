@@ -64,7 +64,7 @@ Before cutting a stable `X.Y.Z` release:
 - [ ] `pnpm type:check && pnpm lint:check && pnpm test:unit && pnpm build &&
       pnpm knip:check` pass on `main`; the type check and integration tests
       workflows are green.
-- [ ] Manual smoke test in a real Freelens (>= 2.0.0, the floor in
+- [ ] Manual smoke test in a real Freelens (>= 2.2.0, the floor in
       `engines.freelens`), with the packed `.tgz` installed:
   - onboarding panel appears when Claude Code is absent;
   - a read-only question is answered from tool calls;
