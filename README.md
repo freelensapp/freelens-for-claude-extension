@@ -291,6 +291,7 @@ where noted, changes apply to the next new chat.
 | Compact idle conversations               | on                                                                         | Compact a long conversation left idle for about an hour; at once        |
 | Idle compaction threshold                | 200000                                                                     | Context size, in tokens, it starts from (at least 50000); at once       |
 | Prompt shortcuts                         | `[]`                                                                       | JSON array of `{ "title", "prompt" }` rendered as quick-prompt chips    |
+| Change the base prompt                   | off                                                                        | Show the base prompt, which explains the tools, and use your own text   |
 
 The **Auto-compact window** is capped at the context window of the model. The
 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable takes precedence over it, in the

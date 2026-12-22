@@ -40,6 +40,10 @@ export interface PreferencesStoreModel {
   podLogsRequireApproval: boolean;
   /** Lines read from the end of the log when the agent does not request an amount. */
   podLogsTailLines: number;
+  /** Use `basePrompt` instead of the default, and show it on the preferences page. */
+  basePromptEnabled: boolean;
+  /** The user's own base prompt; empty means the default. Kept, but not used, while `basePromptEnabled` is off. */
+  basePrompt: string;
   /** Extra rules appended to the system prompt at the start of every new session. */
   customAgentRules: string;
   /** Absolute path to the claude binary; empty means auto-detect. */
@@ -72,6 +76,8 @@ export interface PreferencesStoreModel {
 export interface PreferencesState {
   readonly podLogsRequireApproval: boolean;
   readonly podLogsTailLines: number;
+  readonly basePromptEnabled: boolean;
+  readonly basePrompt: string;
   readonly customAgentRules: string;
   readonly claudeCodePath: string;
   readonly defaultModel: string;
@@ -91,6 +97,8 @@ export const DEFAULT_MCP_CONFIGURATION = '{\n  "mcpServers": {}\n}';
 const defaults: PreferencesStoreModel = {
   podLogsRequireApproval: true,
   podLogsTailLines: DEFAULT_POD_LOGS_TAIL_LINES,
+  basePromptEnabled: false,
+  basePrompt: "",
   customAgentRules: "",
   claudeCodePath: "",
   defaultModel: "",
@@ -107,6 +115,8 @@ const defaults: PreferencesStoreModel = {
 export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesStoreModel> implements PreferencesState {
   podLogsRequireApproval = defaults.podLogsRequireApproval;
   podLogsTailLines = defaults.podLogsTailLines;
+  basePromptEnabled = defaults.basePromptEnabled;
+  basePrompt = defaults.basePrompt;
   customAgentRules = defaults.customAgentRules;
   claudeCodePath = defaults.claudeCodePath;
   defaultModel = defaults.defaultModel;
@@ -129,6 +139,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
     makeObservable(this, {
       podLogsRequireApproval: observable,
       podLogsTailLines: observable,
+      basePromptEnabled: observable,
+      basePrompt: observable,
       customAgentRules: observable,
       claudeCodePath: observable,
       defaultModel: observable,
@@ -146,6 +158,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
   fromStore(model: Partial<PreferencesStoreModel>): void {
     this.podLogsRequireApproval = model.podLogsRequireApproval ?? defaults.podLogsRequireApproval;
     this.podLogsTailLines = model.podLogsTailLines ?? defaults.podLogsTailLines;
+    this.basePromptEnabled = model.basePromptEnabled ?? defaults.basePromptEnabled;
+    this.basePrompt = model.basePrompt ?? defaults.basePrompt;
     this.customAgentRules = model.customAgentRules ?? defaults.customAgentRules;
     this.claudeCodePath = model.claudeCodePath ?? defaults.claudeCodePath;
     this.defaultModel = model.defaultModel ?? defaults.defaultModel;
@@ -165,6 +179,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
     return {
       podLogsRequireApproval: this.podLogsRequireApproval,
       podLogsTailLines: this.podLogsTailLines,
+      basePromptEnabled: this.basePromptEnabled,
+      basePrompt: this.basePrompt,
       customAgentRules: this.customAgentRules,
       claudeCodePath: this.claudeCodePath,
       defaultModel: this.defaultModel,

@@ -20,6 +20,8 @@ describe("PreferencesStore", () => {
     const store = new PreferencesStore();
     expect(store.podLogsRequireApproval).toBe(true);
     expect(store.podLogsTailLines).toBe(DEFAULT_POD_LOGS_TAIL_LINES);
+    expect(store.basePromptEnabled).toBe(false);
+    expect(store.basePrompt).toBe("");
     expect(store.customAgentRules).toBe("");
     expect(store.claudeCodePath).toBe("");
     expect(store.defaultModel).toBe("");
@@ -37,6 +39,8 @@ describe("PreferencesStore", () => {
     const store = new PreferencesStore();
     store.podLogsRequireApproval = false;
     store.podLogsTailLines = 250;
+    store.basePromptEnabled = true;
+    store.basePrompt = "You look after {clusterName}.";
     store.customAgentRules = "be concise";
     store.claudeCodePath = "/usr/local/bin/claude";
     store.defaultModel = "haiku";
@@ -53,6 +57,8 @@ describe("PreferencesStore", () => {
     restored.fromStore(store.toJSON());
     expect(restored.podLogsRequireApproval).toBe(false);
     expect(restored.podLogsTailLines).toBe(250);
+    expect(restored.basePromptEnabled).toBe(true);
+    expect(restored.basePrompt).toBe("You look after {clusterName}.");
     expect(restored.customAgentRules).toBe("be concise");
     expect(restored.claudeCodePath).toBe("/usr/local/bin/claude");
     expect(restored.defaultModel).toBe("haiku");

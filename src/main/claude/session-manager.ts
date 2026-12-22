@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { Common } from "@freelensapp/extensions";
 import { reaction } from "mobx";
+import { buildPromptAppend } from "../../common/base-prompt";
 import {
   type ClusterContextResponse,
   type ClusterModelsResponse,
@@ -578,7 +579,7 @@ class ClusterSession {
     const allowedTools = subagentsEnabled ? [...AUTO_ALLOWED_TOOL_NAMES, "Agent"] : AUTO_ALLOWED_TOOL_NAMES;
     const userSettings = readUserSettings();
     this.userSettingsModel = userSettings.model;
-    const { autoCompactWindow } = this.preferences;
+    const { autoCompactWindow, basePromptEnabled, basePrompt, customAgentRules } = this.preferences;
     const settings: Settings = { ...userSettings.settings, ...(autoCompactWindow > 0 ? { autoCompactWindow } : {}) };
     // The chat's model selector and the default model preference win over the
     // settings file, which a third-party provider can need for its model ids.
@@ -618,7 +619,7 @@ class ClusterSession {
         systemPrompt: {
           type: "preset",
           preset: "claude_code",
-          append: this.buildSystemPromptAppend(client.clusterName),
+          append: buildPromptAppend(basePromptEnabled ? basePrompt : "", customAgentRules, client.clusterName),
         },
       },
     });
@@ -654,22 +655,6 @@ class ClusterSession {
       );
     }
     return servers;
-  }
-
-  /** Base guidance plus any user-configured custom rules appended for this session. */
-  private buildSystemPromptAppend(clusterName: string): string {
-    const base =
-      `You are operating on the Kubernetes cluster "${clusterName}" through freelens_ tools. ` +
-      "Read-only tools (list/get resources, pod logs, warning events, cluster version) run freely. " +
-      "Mutating tools (create, update, patch/scale, delete, delete pod, rollout restart) exist, but the chat's " +
-      "permission mode, which the user can change at any time, decides whether a mutation asks the user, runs " +
-      "or is denied. Prefer reads to discover current state before proposing any mutation, and never retry a denied " +
-      "action unless the user asks you to. The freelens_kubectl and freelens_helm escape-hatch tools can run " +
-      "kubectl or helm directly for anything the dedicated tools do not cover, but always prefer the dedicated " +
-      "freelens_ tools; they are the fallback. A plain read command, such as kubectl get or helm list with the " +
-      "command first and common flags, is recognized as a read; any other call counts as a mutation.";
-    const rules = this.preferences.customAgentRules.trim();
-    return rules ? `${base}\n\nAdditional user rules:\n${rules}` : base;
   }
 
   /**

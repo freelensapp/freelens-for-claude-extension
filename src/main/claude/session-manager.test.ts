@@ -118,6 +118,8 @@ function makeManager(
   const preferences: PreferencesState = {
     podLogsRequireApproval: false,
     podLogsTailLines: 1000,
+    basePromptEnabled: false,
+    basePrompt: "",
     customAgentRules: "",
     claudeCodePath: "",
     defaultModel: "",
@@ -161,6 +163,22 @@ describe("query options", () => {
     const manager = makeManager();
     await manager.sendMessage("c0", "hello");
     expect(sdk.queries.at(-1)?.options.permissionMode).toBe("default");
+  });
+
+  it("adds the base prompt and the rules of the preferences to the system prompt of Claude Code", async () => {
+    const prefs = { basePrompt: "You look after {clusterName}.", customAgentRules: "Be brief." };
+    await makeManager({ ...prefs, basePromptEnabled: true }).sendMessage("c1", "hello");
+    expect(sdk.queries.at(-1)?.options.systemPrompt).toEqual({
+      type: "preset",
+      preset: "claude_code",
+      append: "You look after test-cluster.\n\nAdditional user rules:\nBe brief.",
+    });
+
+    // Turned off, the prompt is kept in the preferences but not used.
+    await makeManager(prefs).sendMessage("c2", "hello");
+    const { append } = sdk.queries.at(-1)?.options.systemPrompt ?? {};
+    expect(append).toContain('You are operating on the Kubernetes cluster "test-cluster"');
+    expect(append).not.toContain("You look after");
   });
 });
 
