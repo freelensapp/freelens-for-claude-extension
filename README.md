@@ -112,6 +112,24 @@ The prompt names what to read, and Claude reads it with its own tools, so the
 permission mode applies as usual. When Claude is still answering in the chat,
 the prompt waits in the message box for you to send it.
 
+The menu entry is there for events and the built-in Kubernetes kinds, and for
+the custom resources that the other
+[Freelens extensions](https://github.com/freelensapp) work with, such as those
+of Flux, cert-manager, Gateway API, Istio, External Secrets, Cluster API,
+KEDA, Karpenter, CloudNativePG and Velero. It is also there for those of other
+well-known projects:
+
+- Delivery: Argo CD, Argo Rollouts, Argo Workflows, Argo Events and Tekton
+- Network: Calico, Cilium, Envoy Gateway, MetalLB and Traefik
+- Policies: Gatekeeper and Kyverno
+- Storage: Longhorn and Rook
+- Other: Knative, the Prometheus Operator, RabbitMQ and Strimzi
+- Platforms: Google Kubernetes Engine, Amazon EKS, Azure Kubernetes Service and
+  k3s, and the AWS, Azure, Google Cloud and vSphere providers of Cluster API
+
+Secrets have no entry, because Claude would read their values with the manifest.
+For any other object, ask in the chat.
+
 ### The command menu
 
 The **[/]** button in the composer opens a popover with two groups. The
