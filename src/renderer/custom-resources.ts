@@ -5,10 +5,11 @@
 
 // The custom resources whose menu has "Ask Claude": the ones that the other
 // extensions of the freelensapp organization and the Istio extension of
-// nidiodolfini work with, and those of Argo CD, the Prometheus Operator, GKE
-// Autopilot and EKS. The host shows a menu item only for a kind and API versions
-// registered in advance, so there is no entry for "any custom resource";
-// freelensapp/freelens#3467 asks for one, and replaces this list.
+// nidiodolfini work with, and those of Argo CD, Calico, Cilium, the Prometheus
+// Operator, Traefik, GKE Autopilot, EKS and AKS. The host shows a menu item only
+// for a kind and API versions registered in advance, so there is no entry for
+// "any custom resource"; freelensapp/freelens#3467 asks for one, and replaces
+// this list.
 
 interface CustomResourceGroup {
   group: string;
@@ -18,10 +19,43 @@ interface CustomResourceGroup {
 
 const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
   { group: "acme.cert-manager.io", versions: ["v1"], kinds: ["Challenge", "Order"] },
+  { group: "acn.azure.com", versions: ["v1alpha1"], kinds: ["OverlayExtensionConfig"] },
+  { group: "acn.azure.com", versions: ["v1alpha"], kinds: ["NodeNetworkConfig"] },
   {
     group: "addons.cluster.x-k8s.io",
     versions: ["v1beta2"],
     kinds: ["ClusterResourceSet", "ClusterResourceSetBinding"],
+  },
+  {
+    group: "alb.networking.azure.io",
+    versions: ["v1"],
+    kinds: [
+      "ApplicationLoadBalancer",
+      "BackendLoadBalancingPolicy",
+      "BackendTLSPolicy",
+      "FrontendTLSPolicy",
+      "HealthCheckPolicy",
+      "IngressExtension",
+      "RoutePolicy",
+      "WebApplicationFirewallPolicy",
+    ],
+  },
+  { group: "alb.networking.azure.io", versions: ["v1alpha1"], kinds: ["AuthPolicy", "MCPRoute"] },
+  {
+    group: "appgw.ingress.azure.io",
+    versions: ["v1beta1"],
+    kinds: [
+      "AzureApplicationGatewayBackendPool",
+      "AzureApplicationGatewayInstanceUpdateStatus",
+      "AzureApplicationGatewayRewrite",
+      "LoadDistributionPolicy",
+    ],
+  },
+  { group: "appgw.ingress.k8s.io", versions: ["v1"], kinds: ["AzureIngressProhibitedTarget"] },
+  {
+    group: "approuting.kubernetes.azure.com",
+    versions: ["v1alpha1"],
+    kinds: ["ClusterExternalDNS", "DefaultDomainCertificate", "ExternalDNS", "NginxIngressController"],
   },
   { group: "argoproj.io", versions: ["v1alpha1"], kinds: ["Application", "ApplicationSet", "AppProject"] },
   {
@@ -34,6 +68,7 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
   { group: "autoscaling.x-k8s.io", versions: ["v1", "v1beta1"], kinds: ["ProvisioningRequest"] },
   { group: "autoscaling.x-k8s.io", versions: ["v1beta1"], kinds: ["CapacityQuota"] },
   { group: "autoscaling.x-k8s.io", versions: ["v1beta1", "v1alpha1"], kinds: ["CapacityBuffer"] },
+  { group: "azmonitoring.coreos.com", versions: ["v1"], kinds: ["PodMonitor", "ServiceMonitor"] },
   { group: "barmancloud.cnpg.io", versions: ["v1"], kinds: ["ObjectStore"] },
   { group: "bootstrap.cluster.x-k8s.io", versions: ["v1beta2"], kinds: ["KubeadmConfig", "KubeadmConfigTemplate"] },
   {
@@ -44,9 +79,45 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
   {
     group: "cilium.io",
     versions: ["v2"],
-    kinds: ["CiliumEndpoint", "CiliumIdentity", "CiliumLocalRedirectPolicy", "CiliumNode"],
+    kinds: [
+      "CiliumBGPAdvertisement",
+      "CiliumBGPClusterConfig",
+      "CiliumBGPNodeConfig",
+      "CiliumBGPNodeConfigOverride",
+      "CiliumBGPPeerConfig",
+      "CiliumClusterwideEnvoyConfig",
+      "CiliumClusterwideNetworkPolicy",
+      "CiliumEgressGatewayPolicy",
+      "CiliumEndpoint",
+      "CiliumEnvoyConfig",
+      "CiliumIdentity",
+      "CiliumLocalRedirectPolicy",
+      "CiliumNetworkPolicy",
+      "CiliumNode",
+    ],
   },
-  { group: "cilium.io", versions: ["v2alpha1"], kinds: ["CiliumEndpointSlice"] },
+  {
+    group: "cilium.io",
+    versions: ["v2", "v2alpha1"],
+    kinds: ["CiliumCIDRGroup", "CiliumLoadBalancerIPPool", "CiliumNodeConfig", "CiliumPodIPPool"],
+  },
+  {
+    group: "cilium.io",
+    versions: ["v2alpha1"],
+    kinds: [
+      "CiliumDatapathPlugin",
+      "CiliumEndpointSlice",
+      "CiliumGatewayClassConfig",
+      "CiliumL2AnnouncementPolicy",
+      "CiliumNetworkDriverClusterConfig",
+      "CiliumNetworkDriverNodeConfig",
+      "CiliumQoSClass",
+      "CiliumQoSMechanism",
+      "CiliumQoSPolicy",
+      "CiliumResourceIPPool",
+      "CiliumResourceNetworkConfig",
+    ],
+  },
   { group: "cloud.google.com", versions: ["v1"], kinds: ["ComputeClass"] },
   { group: "cloud.google.com", versions: ["v1", "v1beta1"], kinds: ["BackendConfig"] },
   {
@@ -64,9 +135,48 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
   { group: "controlplane.cluster.x-k8s.io", versions: ["v1beta2"], kinds: ["KubeadmControlPlane"] },
   { group: "controlplane.cluster.x-k8s.io", versions: ["v1alpha2"], kinds: ["KamajiControlPlane"] },
   { group: "crd.k8s.amazonaws.com", versions: ["v1alpha1"], kinds: ["ENIConfig"] },
+  {
+    group: "crd.projectcalico.org",
+    versions: ["v1"],
+    kinds: [
+      "BGPConfiguration",
+      "BGPFilter",
+      "BGPPeer",
+      "BlockAffinity",
+      "CalicoNodeStatus",
+      "ClusterInformation",
+      "FelixConfiguration",
+      "GlobalNetworkPolicy",
+      "GlobalNetworkSet",
+      "HostEndpoint",
+      "IPAMBlock",
+      "IPAMConfig",
+      "IPAMHandle",
+      "IPPool",
+      "IPReservation",
+      "KubeControllersConfiguration",
+      "NetworkPolicy",
+      "NetworkSet",
+      "StagedGlobalNetworkPolicy",
+      "StagedKubernetesNetworkPolicy",
+      "StagedNetworkPolicy",
+      "Tier",
+    ],
+  },
   { group: "datalayer.gke.io", versions: ["v1"], kinds: ["GCPDataSource"] },
   { group: "digitalis.io", versions: ["v1"], kinds: ["ValsSecret"] },
   { group: "digitalis.io", versions: ["v1beta1"], kinds: ["DbSecret"] },
+  {
+    group: "egressgateway.kubernetes.azure.com",
+    versions: ["v1alpha1"],
+    kinds: [
+      "GatewayLBConfiguration",
+      "GatewayStatus",
+      "GatewayVMConfiguration",
+      "PodEndpoint",
+      "StaticGatewayConfiguration",
+    ],
+  },
   {
     group: "eks.amazonaws.com",
     versions: ["v1"],
@@ -117,6 +227,8 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
   { group: "internal.autoscaling.gke.io", versions: ["v1"], kinds: ["CapacityRequest"] },
   { group: "ipam.cluster.x-k8s.io", versions: ["v1beta2"], kinds: ["IPAddress", "IPAddressClaim"] },
   { group: "kafka.strimzi.io", versions: ["v1beta2"], kinds: ["Kafka"] },
+  { group: "kaito.sh", versions: ["v1beta1", "v1alpha1"], kinds: ["InferenceSet", "RAGEngine", "Workspace"] },
+  { group: "kaito.sh", versions: ["v1alpha1"], kinds: ["ModelMirror", "MultiRoleInference"] },
   { group: "kamaji.clastix.io", versions: ["v1alpha1"], kinds: ["DataStore", "TenantControlPlane"] },
   { group: "karpenter.azure.com", versions: ["v1beta1", "v1alpha2"], kinds: ["AKSNodeClass"] },
   { group: "karpenter.k8s.aws", versions: ["v1"], kinds: ["EC2NodeClass"] },
@@ -149,6 +261,11 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     group: "monitoring.googleapis.com",
     versions: ["v1", "v1alpha1"],
     kinds: ["ClusterPodMonitoring", "ClusterRules", "GlobalRules", "OperatorConfig", "PodMonitoring", "Rules"],
+  },
+  {
+    group: "multitenancy.acn.azure.com",
+    versions: ["v1alpha1"],
+    kinds: ["MultitenantPodNetworkConfig", "NICNetworkConfig", "NodeInfo", "PodNetwork", "PodNetworkInstance"],
   },
   {
     group: "networking.gke.io",
@@ -210,7 +327,37 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
       "RuntimeExtensionProvider",
     ],
   },
-  { group: "policy.networking.k8s.io", versions: ["v1alpha2"], kinds: ["ClusterNetworkPolicy"] },
+  {
+    group: "operator.tigera.io",
+    versions: ["v1"],
+    kinds: [
+      "APIServer",
+      "ApplicationLayer",
+      "Authentication",
+      "EgressGateway",
+      "GatewayAPI",
+      "Goldmane",
+      "ImageSet",
+      "Installation",
+      "IntrusionDetection",
+      "Istio",
+      "LogCollector",
+      "LogStorage",
+      "ManagementCluster",
+      "ManagementClusterConnection",
+      "Manager",
+      "Monitor",
+      "NonClusterHost",
+      "PacketCaptureAPI",
+      "PolicyRecommendation",
+      "Tenant",
+      "TigeraStatus",
+      "TLSPassThroughRoute",
+      "TLSTerminatedRoute",
+      "Whisker",
+    ],
+  },
+  { group: "policy.networking.k8s.io", versions: ["v1beta1", "v1alpha2"], kinds: ["ClusterNetworkPolicy"] },
   {
     group: "postgresql.cnpg.io",
     versions: ["v1"],
@@ -228,12 +375,45 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
       "Subscription",
     ],
   },
+  {
+    group: "projectcalico.org",
+    versions: ["v3"],
+    kinds: [
+      "BGPConfiguration",
+      "BGPFilter",
+      "BGPPeer",
+      "BlockAffinity",
+      "CalicoNodeStatus",
+      "ClusterInformation",
+      "FelixConfiguration",
+      "GlobalNetworkPolicy",
+      "GlobalNetworkSet",
+      "HostEndpoint",
+      "IPAMBlock",
+      "IPAMConfiguration",
+      "IPAMHandle",
+      "IPPool",
+      "IPReservation",
+      "KubeControllersConfiguration",
+      "NetworkPolicy",
+      "NetworkSet",
+      "StagedGlobalNetworkPolicy",
+      "StagedKubernetesNetworkPolicy",
+      "StagedNetworkPolicy",
+      "Tier",
+    ],
+  },
   { group: "rabbitmq.com", versions: ["v1beta1"], kinds: ["RabbitmqCluster"] },
   { group: "runtime.cluster.x-k8s.io", versions: ["v1beta2"], kinds: ["ExtensionConfig"] },
   {
     group: "sandbox.kubeswift.io",
     versions: ["v1alpha1"],
     kinds: ["SwiftArtifactPlacement", "SwiftArtifactVerificationPolicy", "SwiftSandbox", "SwiftSandboxPool"],
+  },
+  {
+    group: "secrets-store.csi.x-k8s.io",
+    versions: ["v1", "v1alpha1"],
+    kinds: ["SecretProviderClass", "SecretProviderClassPodStatus"],
   },
   { group: "security.cloud.google.com", versions: ["v1"], kinds: ["GKEClusterTrustBundle"] },
   {
@@ -271,6 +451,22 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
   },
   { group: "swift.kubeswift.io", versions: ["v1alpha1"], kinds: ["SwiftGuest", "SwiftGuestClass", "SwiftGuestPool"] },
   { group: "telemetry.istio.io", versions: ["v1", "v1alpha1"], kinds: ["Telemetry"] },
+  {
+    group: "traefik.io",
+    versions: ["v1alpha1"],
+    kinds: [
+      "IngressRoute",
+      "IngressRouteTCP",
+      "IngressRouteUDP",
+      "Middleware",
+      "MiddlewareTCP",
+      "ServersTransport",
+      "ServersTransportTCP",
+      "TLSOption",
+      "TLSStore",
+      "TraefikService",
+    ],
+  },
   {
     group: "velero.io",
     versions: ["v1"],
