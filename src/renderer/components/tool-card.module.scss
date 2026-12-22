@@ -1,9 +1,5 @@
 .card {
   align-self: stretch;
-  border: 1px solid var(--borderColor, rgba(127, 127, 127, 0.25));
-  border-radius: 6px;
-  background: rgba(127, 127, 127, 0.06);
-  overflow: hidden;
   font-size: 0.85em;
 }
 
@@ -12,11 +8,11 @@
   align-items: center;
   gap: 0.5em;
   width: 100%;
-  padding: 0.35em 0.7em;
+  padding: 0.15em 0;
   cursor: pointer;
   border: none;
   background: transparent;
-  color: inherit;
+  color: var(--textColorDimmed, rgba(127, 127, 127, 0.9));
   font: inherit;
   text-align: left;
 }
@@ -27,7 +23,7 @@
 }
 
 .title {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .args {
@@ -59,8 +55,10 @@
   opacity: 0.7;
 }
 
-.errorCard {
-  border-color: var(--colorError, #e06c75);
+// Only the header of the failed call itself: a failed subagent nests the cards of
+// its own calls, which may have succeeded.
+.errorCard > .header {
+  color: var(--colorError, #e06c75);
 }
 
 // The raw tool name kept visible in the expanded body.
@@ -103,12 +101,12 @@
 }
 
 // The preparation of a kubectl or helm call's kubectl, under the header and
-// aligned with its title (the header's padding, a small icon and the gap).
+// aligned with its title (a small icon and the gap).
 .preparation {
   display: flex;
   flex-direction: column;
   gap: 0.25em;
-  padding: 0 0.7em 0.4em calc(0.7em + 16px + 0.5em);
+  padding: 0 0 0.3em calc(16px + 0.5em);
 }
 
 .preparationRow {
@@ -157,7 +155,9 @@
 }
 
 .body {
-  padding: 0.3em 0.7em 0.5em;
+  margin-left: 7px;
+  padding: 0.2em 0 0.4em calc(8px + 0.5em);
+  border-left: 2px solid rgba(127, 127, 127, 0.25);
 }
 
 .sectionLabel {

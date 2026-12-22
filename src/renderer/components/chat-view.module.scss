@@ -30,6 +30,13 @@
   > * {
     flex-shrink: 0;
   }
+
+  // Tool calls have no frame, so a wider gap sets a run of them apart from the
+  // messages around it.
+  > :is(.userBubble, .assistantBubble) + :not(.userBubble, .assistantBubble),
+  > :not(.userBubble, .assistantBubble) + :is(.userBubble, .assistantBubble) {
+    margin-top: 0.6rem;
+  }
 }
 
 .jumpButton {
