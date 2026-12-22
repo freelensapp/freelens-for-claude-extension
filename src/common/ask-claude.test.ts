@@ -56,14 +56,33 @@ describe("ask-claude", () => {
     expect(buildAskPrompt(service, "Why?", ["manifest", "related"], DEFAULT_ASK_TIME_RANGE)).toBe(
       "Why?\n\nRead these before you answer:\n\n" +
         "- the manifest and status of `serving.knative.dev/v1 Service default/web`\n" +
-        "- the objects related to `serving.knative.dev/v1 Service default/web`: its owner, and what it refers to or creates",
+        "- the objects related to `serving.knative.dev/v1 Service default/web`: its owner, what it refers to or creates, and what uses it",
     );
   });
 
-  it("leaves the API version out for a built-in kind", () => {
-    const deployment = { object: { apiVersion: "apps/v1", kind: "Deployment", namespace: "default", name: "web" } };
-    expect(presetsFor(deployment)[0].question(deployment)).toContain("`Deployment default/web`");
-    expect(defaults(deployment)).toContain("logs");
+  it.each([
+    ["apps/v1", "Deployment"],
+    ["networking.k8s.io/v1", "Ingress"],
+    ["storage.k8s.io/v1", "StorageClass"],
+  ])("takes %s %s for a built-in kind, and leaves its API version out", (apiVersion, kind) => {
+    const target = { object: { apiVersion, kind, name: "web" } };
+    expect(presetsFor(target)[0].question(target)).toContain(`\`${kind} web\``);
+    expect(presetsFor(target).map((preset) => preset.id)).not.toContain("not-ready");
+  });
+
+  it.each(["gateway.networking.k8s.io/v1", "snapshot.storage.k8s.io/v1"])(
+    "takes the group of %s for a custom resource's, whatever its suffix",
+    (apiVersion) => {
+      const target = { object: { apiVersion, kind: "Anything", name: "web" } };
+      expect(presetsFor(target).map((preset) => preset.id)).toContain("not-ready");
+    },
+  );
+
+  it("offers the logs, but no rollout history, for a workload that keeps no revisions", () => {
+    const job = { object: { apiVersion: "batch/v1", kind: "Job", namespace: "default", name: "backup" } };
+    expect(defaults(job)).toEqual(["manifest", "events", "logs"]);
+    expect(sourcesFor(job).map((source) => source.id)).not.toContain("rollout");
+    expect(presetsFor(job).map((preset) => preset.id)).toContain("crash");
   });
 
   it("names the ticked context, with the time range where it applies", () => {

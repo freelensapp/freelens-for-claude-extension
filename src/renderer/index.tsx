@@ -8,6 +8,7 @@ import { computed } from "mobx";
 import { BridgeStore } from "../common/bridge-store";
 import { PreferencesStore } from "../common/preferences-store";
 import { BridgeIpc } from "./api/bridge-ipc";
+import { builtInKinds } from "./built-in-kinds";
 import { AskClaudeDialog } from "./components/ask-claude-dialog";
 import { ChatPage } from "./components/chat-page";
 import { createAskClaudeMenuItem } from "./components/menu-entry";
@@ -18,7 +19,7 @@ import { ClaudeIcon } from "./icons/claude-icon";
 import type { AskTarget } from "../common/ask-claude";
 
 const {
-  K8sApi: { menuItemFor, DaemonSet, Deployment, KubeEvent, Node, Pod, Service, StatefulSet },
+  K8sApi: { menuItemFor, KubeEvent },
 } = Renderer;
 
 type KubeObject = Renderer.K8sApi.KubeObject;
@@ -92,12 +93,9 @@ export default class ForClaudeRenderer extends Renderer.LensExtension {
 
   kubeObjectMenuItems = [
     menuItemFor(KubeEvent, { MenuItem: createAskClaudeMenuItem(eventTarget) }),
-    menuItemFor(Pod, { MenuItem: createAskClaudeMenuItem(objectTarget) }),
-    menuItemFor(Deployment, { MenuItem: createAskClaudeMenuItem(objectTarget) }),
-    menuItemFor(DaemonSet, { MenuItem: createAskClaudeMenuItem(objectTarget) }),
-    menuItemFor(StatefulSet, { MenuItem: createAskClaudeMenuItem(objectTarget) }),
-    menuItemFor(Service, { MenuItem: createAskClaudeMenuItem(objectTarget) }),
-    menuItemFor(Node, { MenuItem: createAskClaudeMenuItem(objectTarget) }),
+    ...builtInKinds.map(([kubeObjectClass, apiVersions]) =>
+      menuItemFor(kubeObjectClass, { MenuItem: createAskClaudeMenuItem(objectTarget), apiVersions }),
+    ),
     // The host has no model class for a custom resource, so `menuItemFor` has nothing to take the kind from.
     ...customResources.map((resource) => ({
       ...resource,

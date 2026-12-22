@@ -49,14 +49,34 @@ export interface AskTimeRange {
 }
 
 const CONTROLLERS = ["Deployment", "DaemonSet", "StatefulSet"];
-const WORKLOADS = ["Pod", ...CONTROLLERS];
+const POD_OWNERS = [...CONTROLLERS, "ReplicaSet", "ReplicationController", "Job", "CronJob"];
+const WORKLOADS = ["Pod", ...POD_OWNERS];
 
-/** A group with a dot is a custom resource's or one of the `*.k8s.io` groups, none of which has a kind named below. */
-const hasQualifiedGroup = ({ apiVersion }: ObjectRef) => apiVersion?.split("/")[0].includes(".") ?? false;
+// The groups with a dot that Kubernetes defines itself and that have a kind in
+// the menu. The suffix does not tell them from the custom resources:
+// `gateway.networking.k8s.io` and `snapshot.storage.k8s.io` are such too.
+const KUBERNETES_GROUPS = [
+  "admissionregistration.k8s.io",
+  "apiextensions.k8s.io",
+  "certificates.k8s.io",
+  "coordination.k8s.io",
+  "discovery.k8s.io",
+  "networking.k8s.io",
+  "node.k8s.io",
+  "rbac.authorization.k8s.io",
+  "scheduling.k8s.io",
+  "storage.k8s.io",
+];
+
+/** The API server refuses a definition of a custom resource in a group without a dot. */
+const isCustomResource = ({ apiVersion }: ObjectRef) => {
+  const group = apiVersion?.split("/")[0] ?? "";
+  return group.includes(".") && !KUBERNETES_GROUPS.includes(group);
+};
 
 /** Whether the target is of a built-in kind; a custom resource can have a kind of the same name. */
 const isKind = (target: AskTarget, ...kinds: string[]) =>
-  kinds.includes(target.object.kind) && !hasQualifiedGroup(target.object);
+  kinds.includes(target.object.kind) && !isCustomResource(target.object);
 
 export function describeObject({ kind, namespace, name }: ObjectRef): string {
   return `${kind} ${namespace ? `${namespace}/` : ""}${name}`;
@@ -69,7 +89,7 @@ export function describeTarget(target: AskTarget): string {
 
 /** The object as the prompt names it, with the API version where the kind alone can be ambiguous (`Cluster`, `Backup`). */
 const ref = ({ object }: AskTarget) =>
-  `\`${hasQualifiedGroup(object) ? `${object.apiVersion} ` : ""}${describeObject(object)}\``;
+  `\`${isCustomResource(object) ? `${object.apiVersion} ` : ""}${describeObject(object)}\``;
 
 const quote = (text: string) => text.trim().replace(/^/gm, "> ");
 
@@ -117,7 +137,7 @@ const PRESETS: readonly AskPreset[] = [
     question: (target) =>
       `Why is ${ref(target)} not ready? Go through its status conditions, find the root cause and suggest a fix, ` +
       "without applying it.",
-    appliesTo: (target) => !target.event && hasQualifiedGroup(target.object),
+    appliesTo: (target) => !target.event && isCustomResource(target.object),
   },
   {
     id: "scheduling",
@@ -132,7 +152,7 @@ const PRESETS: readonly AskPreset[] = [
     label: "Troubleshoot connectivity",
     question: (target) =>
       `Troubleshoot the network connectivity of ${ref(target)}: services, endpoints, DNS, network policies and ingress.`,
-    appliesTo: (target) => !target.event && isKind(target, ...WORKLOADS, "Service"),
+    appliesTo: (target) => !target.event && isKind(target, ...WORKLOADS, "Service", "Ingress"),
   },
   {
     id: "resources",
@@ -163,8 +183,8 @@ const SOURCES: readonly AskSource[] = [
     id: "events",
     label: "Events",
     description: (target) =>
-      `What Kubernetes reported about the object${isKind(target, ...CONTROLLERS) ? " and its pods" : ""}.`,
-    instruction: (target) => `the events of ${ref(target)}${isKind(target, ...CONTROLLERS) ? " and its pods" : ""}`,
+      `What Kubernetes reported about the object${isKind(target, ...POD_OWNERS) ? " and its pods" : ""}.`,
+    instruction: (target) => `the events of ${ref(target)}${isKind(target, ...POD_OWNERS) ? " and its pods" : ""}`,
     timed: true,
     appliesTo: () => true,
     isDefault: () => true,
@@ -188,7 +208,7 @@ const SOURCES: readonly AskSource[] = [
       `the rollout history of ${isKind(target, "Pod") ? `the workload that owns ${ref(target)}` : ref(target)}, ` +
       "and what changed in it",
     timed: true,
-    appliesTo: (target) => isKind(target, ...WORKLOADS),
+    appliesTo: (target) => isKind(target, "Pod", ...CONTROLLERS),
     isDefault: () => false,
   },
   {
@@ -199,17 +219,17 @@ const SOURCES: readonly AskSource[] = [
         ? "The pods running on the node."
         : isKind(target, "Service")
           ? "The endpoints, and the pods behind the service."
-          : hasQualifiedGroup(target.object)
-            ? "The owner, and what the object refers to or creates."
-            : "Such as the owner, pods, services, volumes, autoscalers and the node.",
+          : isKind(target, ...WORKLOADS)
+            ? "Such as the owner, pods, services, volumes, autoscalers and the node."
+            : "The owner, what the object refers to or creates, and what uses it.",
     instruction: (target) =>
       isKind(target, "Node")
         ? `the pods running on ${ref(target)}`
         : isKind(target, "Service")
           ? `the endpoints of ${ref(target)} and the pods behind it`
-          : hasQualifiedGroup(target.object)
-            ? `the objects related to ${ref(target)}: its owner, and what it refers to or creates`
-            : `the objects related to ${ref(target)}: owner, pods, services, volumes, autoscalers and node`,
+          : isKind(target, ...WORKLOADS)
+            ? `the objects related to ${ref(target)}: owner, pods, services, volumes, autoscalers and node`
+            : `the objects related to ${ref(target)}: its owner, what it refers to or creates, and what uses it`,
     appliesTo: () => true,
     isDefault: (target) => !target.event && isKind(target, "Service", "Node"),
   },

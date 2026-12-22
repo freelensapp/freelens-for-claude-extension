@@ -4,10 +4,11 @@
  */
 
 // The custom resources whose menu has "Ask Claude": the ones that the other
-// extensions of the freelensapp organization present. The host shows a menu
-// item only for a kind and API versions registered in advance, so there is no
-// entry for "any custom resource"; freelensapp/freelens#3467 asks for one, and
-// replaces this list.
+// extensions of the freelensapp organization and the Istio extension of
+// nidiodolfini work with, and those of Argo CD and the Prometheus Operator. The
+// host shows a menu item only for a kind and API versions registered in
+// advance, so there is no entry for "any custom resource";
+// freelensapp/freelens#3467 asks for one, and replaces this list.
 
 interface CustomResourceGroup {
   group: string;
@@ -22,6 +23,7 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     versions: ["v1beta2"],
     kinds: ["ClusterResourceSet", "ClusterResourceSetBinding"],
   },
+  { group: "argoproj.io", versions: ["v1alpha1"], kinds: ["Application", "ApplicationSet", "AppProject"] },
   { group: "barmancloud.cnpg.io", versions: ["v1"], kinds: ["ObjectStore"] },
   { group: "bootstrap.cluster.x-k8s.io", versions: ["v1beta2"], kinds: ["KubeadmConfig", "KubeadmConfigTemplate"] },
   {
@@ -42,9 +44,11 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     kinds: ["ClusterConfiguration", "ClusterProfile", "ClusterReport", "ClusterSummary", "Profile"],
   },
   { group: "controlplane.cluster.x-k8s.io", versions: ["v1beta2"], kinds: ["KubeadmControlPlane"] },
+  { group: "controlplane.cluster.x-k8s.io", versions: ["v1alpha2"], kinds: ["KamajiControlPlane"] },
   { group: "digitalis.io", versions: ["v1"], kinds: ["ValsSecret"] },
   { group: "digitalis.io", versions: ["v1beta1"], kinds: ["DbSecret"] },
   { group: "eventing.keda.sh", versions: ["v1alpha1"], kinds: ["CloudEventSource", "ClusterCloudEventSource"] },
+  { group: "extensions.istio.io", versions: ["v1alpha1"], kinds: ["WasmPlugin"] },
   {
     group: "external-secrets.io",
     versions: ["v1", "v1beta1"],
@@ -60,9 +64,14 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
   {
     group: "gateway.networking.k8s.io",
     versions: ["v1"],
-    kinds: ["BackendTLSPolicy", "Gateway", "GatewayClass", "GRPCRoute", "HTTPRoute", "ListenerSet", "TLSRoute"],
+    kinds: ["GRPCRoute", "ListenerSet", "TLSRoute"],
   },
-  { group: "gateway.networking.k8s.io", versions: ["v1", "v1beta1"], kinds: ["ReferenceGrant"] },
+  {
+    group: "gateway.networking.k8s.io",
+    versions: ["v1", "v1beta1"],
+    kinds: ["Gateway", "GatewayClass", "HTTPRoute", "ReferenceGrant"],
+  },
+  { group: "gateway.networking.k8s.io", versions: ["v1", "v1alpha3"], kinds: ["BackendTLSPolicy"] },
   { group: "gateway.networking.k8s.io", versions: ["v1", "v1alpha2"], kinds: ["TCPRoute", "UDPRoute"] },
   {
     group: "gateway.networking.x-k8s.io",
@@ -96,6 +105,19 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     kinds: ["Classifier", "EventSource", "EventTrigger", "SveltosCluster"],
   },
   { group: "migration.kubeswift.io", versions: ["v1alpha1"], kinds: ["SwiftMigration"] },
+  {
+    group: "monitoring.coreos.com",
+    versions: ["v1"],
+    kinds: ["Alertmanager", "PodMonitor", "Probe", "Prometheus", "PrometheusRule", "ServiceMonitor", "ThanosRuler"],
+  },
+  { group: "monitoring.coreos.com", versions: ["v1alpha1"], kinds: ["PrometheusAgent", "ScrapeConfig"] },
+  { group: "monitoring.coreos.com", versions: ["v1beta1", "v1alpha1"], kinds: ["AlertmanagerConfig"] },
+  { group: "networking.istio.io", versions: ["v1alpha3"], kinds: ["EnvoyFilter"] },
+  {
+    group: "networking.istio.io",
+    versions: ["v1", "v1beta1", "v1alpha3"],
+    kinds: ["DestinationRule", "Gateway", "ServiceEntry", "Sidecar", "VirtualService", "WorkloadEntry"],
+  },
   { group: "notification.toolkit.fluxcd.io", versions: ["v1"], kinds: ["Receiver"] },
   { group: "notification.toolkit.fluxcd.io", versions: ["v1", "v1beta3", "v1beta2"], kinds: ["Alert", "Provider"] },
   {
@@ -129,10 +151,16 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     ],
   },
   { group: "rabbitmq.com", versions: ["v1beta1"], kinds: ["RabbitmqCluster"] },
+  { group: "runtime.cluster.x-k8s.io", versions: ["v1beta2"], kinds: ["ExtensionConfig"] },
   {
     group: "sandbox.kubeswift.io",
     versions: ["v1alpha1"],
     kinds: ["SwiftArtifactPlacement", "SwiftArtifactVerificationPolicy", "SwiftSandbox", "SwiftSandboxPool"],
+  },
+  {
+    group: "security.istio.io",
+    versions: ["v1", "v1beta1"],
+    kinds: ["AuthorizationPolicy", "PeerAuthentication", "RequestAuthentication"],
   },
   { group: "seed.kubeswift.io", versions: ["v1alpha1"], kinds: ["SwiftSeedProfile"] },
   {
@@ -154,6 +182,7 @@ const CUSTOM_RESOURCE_GROUPS: readonly CustomResourceGroup[] = [
     kinds: ["SwiftClusterStorageLocation", "SwiftStorageLocation"],
   },
   { group: "swift.kubeswift.io", versions: ["v1alpha1"], kinds: ["SwiftGuest", "SwiftGuestClass", "SwiftGuestPool"] },
+  { group: "telemetry.istio.io", versions: ["v1", "v1alpha1"], kinds: ["Telemetry"] },
   {
     group: "velero.io",
     versions: ["v1"],

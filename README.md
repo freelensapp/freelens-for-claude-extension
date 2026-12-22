@@ -112,11 +112,13 @@ The prompt names what to read, and Claude reads it with its own tools, so the
 permission mode applies as usual. When Claude is still answering in the chat,
 the prompt waits in the message box for you to send it.
 
-The menu entry is there for pods, Deployments, DaemonSets, StatefulSets,
-services, nodes and events, and for the custom resources that the other
-[Freelens extensions](https://github.com/freelensapp) present, such as those
-of Flux, cert-manager, Gateway API, External Secrets, Cluster API, KEDA,
-Karpenter, CloudNativePG and Velero. For any other object, ask in the chat.
+The menu entry is there for events and the built-in Kubernetes kinds, and for
+the custom resources that the other
+[Freelens extensions](https://github.com/freelensapp) work with, such as those
+of Flux, cert-manager, Gateway API, Istio, External Secrets, Cluster API,
+KEDA, Karpenter, CloudNativePG and Velero, and for those of Argo CD and the
+Prometheus Operator. Secrets have no entry, because Claude would read their
+values with the manifest. For any other object, ask in the chat.
 
 ### The command menu
 

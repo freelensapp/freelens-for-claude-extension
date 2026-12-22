@@ -172,7 +172,8 @@ src/
       kubectl.ts           # freelens_kubectl tool (argv contract, the cluster terminal's kubectl, spawned via cli-exec)
       helm.ts              # freelens_helm tool (argv contract, the cluster terminal's helm, spawned via cli-exec)
   renderer/
-    index.tsx              # clusterPages, clusterPageMenus, clusterFrameComponents ("Ask Claude" dialog), appPreferences, kubeObjectMenuItems (menuItemFor, customResources)
+    index.tsx              # clusterPages, clusterPageMenus, clusterFrameComponents ("Ask Claude" dialog), appPreferences, kubeObjectMenuItems (menuItemFor, builtInKinds, customResources)
+    built-in-kinds.ts      # model classes of the built-in kinds whose menu has "Ask Claude"
     custom-resources.ts    # kinds and API versions of the custom resources whose menu has "Ask Claude"
     api/
       bridge-client.ts     # fetch wrapper + SSE reader; token from BridgeIpc once per port, in memory; resolvePermission, setPermissionMode, setModel, retry, getUsage, getContext
@@ -270,8 +271,8 @@ every chat, whatever the frames show.
 
 The extension presents no custom resource, so `customResources` of the
 renderer extension stays empty, and it defines no KubeObject model of its own:
-the "Ask Claude" items use the host's model classes, and for custom resources
-the list of kinds in `custom-resources.ts`.
+the "Ask Claude" items use the host's model classes (`built-in-kinds.ts`), and
+for custom resources the list of kinds in `custom-resources.ts`.
 
 The renderer talks to main over HTTP: `bridge-client.ts` calls
 `http://127.0.0.1:<port>` with plain `fetch`, a random bearer token in every
@@ -327,19 +328,25 @@ request goes to the new bridge.
   mount. An effect that starts a request or a stream cleans it up, or drops its answer, so that the second run is the
   one that counts; do not try to skip the second run.
 - The "Ask Claude" items in `kubeObjectMenuItems` are made by `Renderer.K8sApi.menuItemFor(Pod, { MenuItem })` with the
-  host's model classes (`KubeEvent`, `Pod`, `Deployment`, `DaemonSet`, `StatefulSet`, `Service`, `Node`), not written
-  out with `kind` and `apiVersions`. The helper takes both from the class and types the item's props from it, so
-  `createAskClaudeMenuItem` gets the concrete object (`KubeEvent#message` without a cast). A menu item's props are
+  host's model classes, `KubeEvent` and those in `built-in-kinds.ts`, not written out with `kind` and `apiVersions`.
+  The helper takes both from the class and types the item's props from it, so `createAskClaudeMenuItem` gets the concrete object (`KubeEvent#message` without a cast). A menu item's props are
   `Common.Types.KubeObjectMenuItemProps<K>`: `object` and `toolbar`, which is all the host passes; not
   `Renderer.Component.KubeObjectMenuProps`, the props of the host's whole menu.
+- `menuItemFor` takes one API version from the class's `apiBase`, which is not always the one the host reads:
+  `PodDisruptionBudget` has `policy/v1beta1` there, and the objects of a current cluster are `policy/v1`, so its item would
+  never show. `built-in-kinds.ts` gives the versions of such a kind, the `allowedUsableVersions` of its API in the host.
+- `Secret` has no "Ask Claude" item: the manifest is ticked in the dialog by default, and `freelens_resources` returns the
+  values of a Secret as they are.
 - The items for custom resources are written out from `custom-resources.ts`, as the host has no model class for them.
   The host shows an item only where its `kind` and one of its `apiVersions` equal the object's, and reads
   `kubeObjectMenuItems` once, when the extension is registered, so an item can neither match any custom resource nor
   follow the definitions of the cluster (freelensapp/freelens#3467). The list has the kinds that the other extensions of
-  the freelensapp organization present, at the versions they support; a kind or version missing from it has no item, and
-  nothing reports that.
+  the freelensapp organization and nidiodolfini/freelens-istio-extension work with, at the versions they support, and
+  those of Argo CD and the Prometheus Operator; a kind or version missing from it has no item, and nothing reports that.
 - Kinds are not unique across API groups (`Cluster`, `Backup`, `Provider`, a Knative `Service`), so `ask-claude.ts` takes
-  an object for a built-in kind only when its group has no dot, and names any other with its API version in the prompt.
+  an object for a built-in kind only when its group has no dot or is one of `KUBERNETES_GROUPS`, and names any other with
+  its API version in the prompt. The suffix `.k8s.io` proves nothing: `gateway.networking.k8s.io` is a custom group.
+  A built-in kind added to the menu needs its group in that list.
 - An "Ask Claude" item opens `AskClaudeDialog`, a `clusterFrameComponents` entry, because the item is unmounted with its
   menu. The prompt names what Claude is to read and carries no cluster data: the reads go through the tools, and so
   through the permission mode, and nothing has to be redacted. `ChatView` takes the prompt only after the first `status`
