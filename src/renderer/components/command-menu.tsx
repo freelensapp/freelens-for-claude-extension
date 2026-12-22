@@ -23,6 +23,8 @@ interface CommandMenuProps {
   onEffort: () => void;
   /** Full "Effort..." button text, with the current level shown in parens (e.g. "Effort (High)..."). */
   effortLabel: string;
+  /** Open the Remote Control dialog. */
+  onRemoteControl: () => void;
   /** Clear the conversation (New chat). */
   onClearConversation: () => void;
   /** Compact the conversation (native `/compact`). */
@@ -31,8 +33,8 @@ interface CommandMenuProps {
 
 /**
  * The "[/]" command widget in the composer. It opens a popover listing a
- * "Context" group (Account & Usage, Switch model, Effort, Clear conversation,
- * Compact) followed by a "Slash Commands" group with every available command.
+ * "Context" group (Account & Usage, Switch model, Effort, Remote Control, Clear
+ * conversation, Compact) followed by a "Slash Commands" group with every available command.
  * Command entries complete via mousedown so the composer textarea keeps
  * focus, mirroring the slash autocomplete popup.
  */
@@ -45,6 +47,7 @@ export function CommandMenu({
   switchModelLabel,
   onEffort,
   effortLabel,
+  onRemoteControl,
   onClearConversation,
   onCompact,
 }: CommandMenuProps) {
@@ -118,6 +121,16 @@ export function CommandMenu({
               }}
             >
               {effortLabel}
+            </button>
+            <button
+              type="button"
+              className={styles.item}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                run(onRemoteControl);
+              }}
+            >
+              Remote Control...
             </button>
             <button
               type="button"

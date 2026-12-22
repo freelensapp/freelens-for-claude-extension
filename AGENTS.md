@@ -141,6 +141,7 @@ src/
     claude/
       detect.ts            # locate Claude Code binary (or validate an explicit path override), read version, refuse one below MINIMUM_CLAUDE_CODE_VERSION
       session-manager.ts   # session lifecycle (one shared start for concurrent callers), resume, transcript, usage/context/compaction, model, retry, pod-logs gating, user MCP + subagent wiring, thinking + local-command + nested tool events, tool result outcome (denied by toolUseID, interrupted by open calls at Stop), turn_stopped for a turn the user stopped
+      remote-control.ts    # Remote Control: switch it in the SDK, the settings that keep approvals going through canUseTool, prompt text of a remote message
       context.ts           # buildContextResponse: shape SDK getContextUsage() into ClusterContextResponse (drops free-space category)
       permission-broker.ts # permission modes + approval request/resolve (mutating + consent-required reads + external MCP tools); pending approvals resolved as stopped on Stop, calls the mode allowed as automatic
       preparation-progress.ts # kubectl preparation of a kubectl/helm call -> tool_progress events (250 ms throttle, stop on interrupt, replay)
@@ -191,6 +192,7 @@ src/
       context-dialog.tsx   # Context usage modal (/context): model, occupancy bar, per-category token breakdown
       context-colors.ts    # categoryColor: color of a context category (SDK color, name palette, per-index fallback)
       model-dialog.tsx     # "Switch model" modal: Default row, live model catalog, custom model id
+      remote-dialog.tsx    # "Remote Control" modal: what it shares, on/off, address of the chat at claude.ai
       effort-dialog.tsx    # "Effort" modal: Default row and the reasoning-effort levels
       tool-card.tsx        # collapsible tool call/result card; outcome icon (red header for an error, neutral denied/stopped, text fallback for old transcripts); kubectl preparation line of kubectl/helm calls (LineProgress, bytesToUnits)
       permission-dialog.tsx # inline approval card (proposed YAML, backup, diff; Approved / Denied in color, neutral Stopped / Auto-approved)
@@ -325,6 +327,29 @@ does not have loads as `manual`, never as a mode that asks less. `yolo` is
 accepted only while the `yoloModeEnabled` preference is on; `SessionManager`
 checks it and observes the preference, so turning it off ends the mode in
 every chat, whatever the frames show.
+
+Remote Control connects the running session to claude.ai (`remote-control.ts`).
+`enableRemoteControl` is in the SDK but not in its types, so it is called
+through a type of our own and its absence is an error in the dialog. A remote
+client must not get around `PermissionBroker`:
+
+- Its "always allow" adds an allow rule to the session, after which Claude Code
+  runs the tool without `canUseTool`. `approvalGuard` therefore gives every
+  session `ask` rules for the gated tools and the external servers, as an `ask`
+  rule wins over an allow rule. A new gated tool belongs in
+  `MUTATING_TOOL_NAMES`, or it needs a rule there. The rule names a server as
+  Claude Code does in the names of the tools, with `_` for other characters; a
+  rule with the name as configured matches nothing, without a word.
+- It can switch the permission mode of Claude Code. `auto` and
+  `bypassPermissions` are turned off in the settings, and from any other the
+  session goes back to `default`, as `dontAsk` would refuse what the broker
+  allows.
+
+An approval waits in the chat and at the remote client at once. The answer that
+comes from there reaches the session as an abort of the call's signal, which
+does not say how it was answered, so the card shows "Answered remotely". A
+remote prompt arrives as a `user` message of the stream; the prompts sent from
+the chat are told apart by their `uuid`.
 
 The extension presents no custom resource, so `customResources` of the
 renderer extension stays empty, and it defines no KubeObject model of its own:

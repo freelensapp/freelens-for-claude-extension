@@ -20,6 +20,7 @@ import { LimitsDonut } from "./limits-donut";
 import { Markdown } from "./markdown";
 import { ModelDialog } from "./model-dialog";
 import { PermissionDialog } from "./permission-dialog";
+import { RemoteDialog } from "./remote-dialog";
 import { SlashMenu } from "./slash-menu";
 import { ToolCard } from "./tool-card";
 import { UsageDialog } from "./usage-dialog";
@@ -32,6 +33,7 @@ import type {
   PermissionBehavior,
   PermissionMode,
   PlanLimits,
+  RemoteControlState,
   SessionErrorKind,
   SessionEvent,
   SessionEventMap,
@@ -74,7 +76,13 @@ type ChatItem =
       kind: "permission";
       requestId: string;
       request: PermissionRequest;
-      resolution?: { behavior: PermissionBehavior; reason?: string; stopped?: boolean; automatic?: boolean };
+      resolution?: {
+        behavior: PermissionBehavior;
+        reason?: string;
+        stopped?: boolean;
+        automatic?: boolean;
+        remote?: boolean;
+      };
     };
 
 interface UsageTotals {
@@ -99,6 +107,7 @@ interface ChatState {
   usage?: UsageTotals;
   context?: ContextUsage;
   limits?: PlanLimits;
+  remote?: RemoteControlState;
   error?: { message: string; kind: SessionErrorKind };
   slashCommands?: string[];
 }
@@ -241,6 +250,8 @@ function reducer(state: ChatState, action: ChatAction): ChatState {
     }
     case "context":
       return { ...state, context: action.data };
+    case "remote_control":
+      return { ...state, remote: action.data };
     case "limits":
       return { ...state, limits: action.data };
     case "compaction":
@@ -267,6 +278,7 @@ function reducer(state: ChatState, action: ChatAction): ChatState {
                   reason: action.data.reason,
                   stopped: action.data.stopped,
                   automatic: action.data.automatic,
+                  remote: action.data.remote,
                 },
               }
             : item,
@@ -419,6 +431,7 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
   const [menuIndex, setMenuIndex] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
+  const [remoteOpen, setRemoteOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [modelSwitchOpen, setModelSwitchOpen] = useState(false);
   const [effortSwitchOpen, setEffortSwitchOpen] = useState(false);
@@ -614,6 +627,12 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
       await newChat();
       return;
     }
+    // Claude Code has these in the terminal only.
+    if (text === "/remote-control" || text === "/rc") {
+      setInput("");
+      setRemoteOpen(true);
+      return;
+    }
     setInput("");
     await sendText(text);
   };
@@ -741,6 +760,8 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
   const modes = PERMISSION_MODES.filter(
     (mode) => mode !== "yolo" || preferences.yoloModeEnabled || state.mode === mode,
   );
+  const remote: RemoteControlState = state.remote ?? { state: "off" };
+
   // Quick-prompt chips: the built-ins plus any user-defined entries. They stay while the
   // composer has the prompt of one of them, so that another can be picked instead.
   const showBuiltins = preferences.keepBuiltinShortcuts || !state.items.some((item) => item.kind === "user");
@@ -907,6 +928,7 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
               switchModelLabel={switchModelLabel}
               onEffort={() => setEffortSwitchOpen(true)}
               effortLabel={effortLabel}
+              onRemoteControl={() => setRemoteOpen(true)}
               onClearConversation={() => void newChat()}
               onCompact={compact}
             />
@@ -932,6 +954,16 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
             >
               {effortTitle}
             </button>
+            {remote.state !== "off" ? (
+              <button
+                type="button"
+                className={styles.badge}
+                onClick={() => setRemoteOpen(true)}
+                title={remote.state === "connected" ? "Connected to claude.ai" : "Connecting to claude.ai"}
+              >
+                {remote.state === "connected" ? "Remote" : "Remote..."}
+              </button>
+            ) : null}
           </div>
           <div className={styles.composerRight}>
             <select
@@ -960,6 +992,13 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
         </div>
       </div>
 
+      {remoteOpen ? (
+        <RemoteDialog
+          remote={remote}
+          onSwitch={(enabled) => client.setRemoteControl(clusterId, enabled)}
+          onClose={() => setRemoteOpen(false)}
+        />
+      ) : null}
       {usageOpen ? <UsageDialog clusterId={clusterId} client={client} onClose={() => setUsageOpen(false)} /> : null}
       {contextOpen ? (
         <ContextDialog clusterId={clusterId} client={client} onClose={() => setContextOpen(false)} />

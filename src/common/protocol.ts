@@ -106,6 +106,19 @@ export interface PlanLimits {
   sevenDay: PlanLimit | null;
 }
 
+/** Remote Control of a chat: whether it is connected to claude.ai, and its address there. */
+export interface RemoteControlState {
+  state: "off" | "connecting" | "connected";
+  url?: string;
+  /** Why the connection ended by itself. */
+  error?: string;
+}
+
+/** Response of `POST /clusters/:id/remote-control`; `error` says why Claude Code refused. */
+export interface RemoteControlResponse {
+  error?: string;
+}
+
 /** One category in the context-window breakdown (mirrors Claude Code `/context`). */
 export interface ContextCategory {
   /** e.g. "System prompt", "System tools", "MCP tools", "Memory files", "Skills", "Messages". */
@@ -330,6 +343,8 @@ export interface SessionEventMap {
    * Not persisted. Absent when Claude Code cannot report them.
    */
   limits: PlanLimits;
+  /** Remote Control of the chat, sent on each change and to a new subscriber. Not persisted: a new session starts with it off. */
+  remote_control: RemoteControlState;
   /** Native Claude Code conversation compaction; `idle` is the one the extension starts while the user is away. */
   compaction: { trigger: "manual" | "auto" | "idle"; preTokens: number };
   /** `canRetry` marks errors a Retry button can re-run (a user turn exists). */
@@ -361,6 +376,8 @@ export interface SessionEventMap {
     reason?: string;
     stopped?: boolean;
     automatic?: boolean;
+    /** Answered from claude.ai or the Claude app; Claude Code does not say how. */
+    remote?: boolean;
   };
   /** Session metadata pushed to a new subscriber before the transcript replay. */
   session_meta: {

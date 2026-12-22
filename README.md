@@ -265,6 +265,19 @@ process; a problem Freelens went on from stays in the card as a warning.
   about the whole cluster; you can add your own in preferences, or have the
   built-in ones show only until the first message of a chat.
 
+### Remote Control
+
+**Remote Control...** in the **[/]** menu, or `/rc`, connects a chat to
+claude.ai, so that you can follow it, write to it and answer its approvals from
+the Claude app or a browser. It is off in every new chat, and works while
+Freelens runs and the cluster is connected. The permission mode of the chat
+applies to remote messages too.
+
+While it is on, the conversation is stored on the servers of Anthropic: your
+messages, the answers, and what the tools read from the cluster, such as
+manifests and logs. It needs a Claude subscription and a login with claude.ai;
+an organization can turn it off.
+
 ### Cluster analyzer subagent
 
 For broad investigations Claude can delegate to a read-only

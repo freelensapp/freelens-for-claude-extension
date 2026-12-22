@@ -24,6 +24,8 @@ const sdk = vi.hoisted(() => {
     options: any;
     /** The turns pushed to Claude Code. */
     turns: string[] = [];
+    /** The `uuid` of those turns. */
+    turnIds: string[] = [];
     private readonly buffer: any[] = [];
     private waiter?: () => void;
     private done = false;
@@ -76,10 +78,13 @@ const sdk = vi.hoisted(() => {
 });
 
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
-  query: (args: { options: unknown; prompt: AsyncIterable<{ message: { content: string } }> }) => {
+  query: (args: { options: unknown; prompt: AsyncIterable<{ uuid: string; message: { content: string } }> }) => {
     const q = new sdk.FakeQuery(args.options);
     void (async () => {
-      for await (const turn of args.prompt) q.turns.push(turn.message.content);
+      for await (const turn of args.prompt) {
+        q.turns.push(turn.message.content);
+        q.turnIds.push(turn.uuid);
+      }
     })();
     sdk.queries.push(q);
     return q;
@@ -106,6 +111,10 @@ vi.mock("../tools/kube-client", () => ({
 // Imported after the mocks are registered.
 const { DISPOSE_ALL_TIMEOUT_MS, SessionManager } = await import("./session-manager");
 const { IDLE_COMPACTION_DEADLINE_MS, IDLE_COMPACTION_DELAY_MS } = await import("./idle-compaction");
+const { approvalGuard } = await import("./remote-control");
+
+/** The settings of every session, whatever the user's file has. */
+const guard = approvalGuard([]);
 
 let baseDir: string;
 /** The Claude Code configuration directory the sessions read, empty unless a test writes to it. */
@@ -227,6 +236,92 @@ describe("limits of the plan", () => {
   });
 });
 
+describe("remote control", () => {
+  const url = "https://claude.ai/code/session_1";
+
+  async function connected() {
+    const manager = makeManager();
+    const events: SessionEvent[] = [];
+    manager.subscribe("r", (event) => events.push(event));
+    await manager.sendMessage("r", "from here");
+    const q = sdk.queries[0] as any;
+    q.enableRemoteControl = vi.fn(async (enabled: boolean) => (enabled ? { session_url: url } : undefined));
+    q.setPermissionMode = vi.fn(async () => {});
+    q.emit({ type: "result", subtype: "success" });
+    await flush();
+    expect(await manager.setRemoteControl("r", true)).toEqual({});
+    q.emit({ type: "system", subtype: "bridge_state", state: "connected" });
+    await flush();
+    return { manager, events, q };
+  }
+  const of = (events: SessionEvent[], type: SessionEvent["type"]) =>
+    events.filter((event) => event.type === type).map((event) => event.data);
+
+  it("starts every session with the rules that keep the approvals here", async () => {
+    await makeManager().sendMessage("r", "hello");
+    const { settings } = sdk.queries[0].options;
+    expect(settings.permissions.ask).toContain("mcp__freelens-kube__freelens_kubectl");
+    expect(settings.disableAutoMode).toBe("disable");
+  });
+
+  it("tells the chat its address, also one that opens later, until it is turned off", async () => {
+    const { manager, events, q } = await connected();
+    expect(q.enableRemoteControl).toHaveBeenCalledExactlyOnceWith(true, "Freelens: test-cluster");
+    expect(of(events, "remote_control").at(-1)).toEqual({ state: "connected", url });
+    const later: SessionEvent[] = [];
+    manager.subscribe("r", (event) => later.push(event));
+    expect(of(later, "remote_control")).toEqual([{ state: "connected", url }]);
+
+    await manager.setRemoteControl("r", false);
+    expect(of(events, "remote_control").at(-1)).toEqual({ state: "off" });
+  });
+
+  it("returns the reason of a refusal", async () => {
+    const { manager, events, q } = await connected();
+    await manager.setRemoteControl("r", false);
+    q.enableRemoteControl.mockRejectedValueOnce(new Error("Not logged in"));
+    expect(await manager.setRemoteControl("r", true)).toEqual({ error: "Not logged in" });
+    expect(of(events, "remote_control").at(-1)).toEqual({ state: "off" });
+  });
+
+  it("shows a remote prompt and its turn, and no prompt of its own twice", async () => {
+    const { events, q } = await connected();
+    events.length = 0;
+    const prompt = (uuid: string, content: string) => ({
+      type: "user",
+      uuid,
+      parent_tool_use_id: null,
+      message: { content },
+    });
+    q.emit(prompt(q.turnIds[0], "from here"));
+    await flush();
+    expect(events).toEqual([]);
+    q.emit(prompt("other", "from the phone"));
+    q.emit({ type: "system", subtype: "init", session_id: "s" });
+    await flush();
+    expect(of(events, "user_message")).toEqual([expect.objectContaining({ text: "from the phone" })]);
+    expect(of(events, "status")).toEqual([{ state: "working" }]);
+  });
+
+  it("marks an approval that was answered remotely, and keeps the default mode of Claude Code", async () => {
+    const { events, q } = await connected();
+    const answered = new AbortController();
+    const decision = q.options.canUseTool(
+      "mcp__freelens-kube__freelens_kubectl",
+      { args: ["delete", "pod", "p"] },
+      { signal: answered.signal },
+    );
+    await flush();
+    answered.abort();
+    await decision;
+    expect(of(events, "permission_resolved")).toEqual([expect.objectContaining({ remote: true })]);
+
+    q.emit({ type: "system", subtype: "status", permissionMode: "dontAsk" });
+    await flush();
+    expect(q.setPermissionMode).toHaveBeenCalledExactlyOnceWith("default");
+  });
+});
+
 describe("session start", () => {
   it("gives two concurrent model requests on a fresh session the catalog, from one query", async () => {
     const manager = makeManager();
@@ -274,12 +369,12 @@ describe("session start", () => {
 });
 
 describe("user settings of Claude Code", () => {
-  it("loads no settings file and passes no settings without one", async () => {
+  it("loads no settings file and passes only the rules of the approvals without one", async () => {
     const manager = makeManager();
     await manager.sendMessage("u0", "hello");
     const options = sdk.queries.at(-1)?.options;
     expect(options.settingSources).toEqual([]);
-    expect(options.settings).toBeUndefined();
+    expect(options.settings).toEqual(guard);
   });
 
   it("passes only the provider and authentication keys, still loading no settings file", async () => {
@@ -298,6 +393,7 @@ describe("user settings of Claude Code", () => {
     const options = sdk.queries.at(-1)?.options;
     expect(options.settingSources).toEqual([]);
     expect(options.settings).toEqual({
+      ...guard,
       env: { CLAUDE_CODE_USE_BEDROCK: "1", AWS_REGION: "eu-central-1" },
       awsAuthRefresh: "aws sso login",
     });
@@ -309,9 +405,9 @@ describe("user settings of Claude Code", () => {
   it("adds the auto-compact window of the preferences to the settings", async () => {
     writeFileSync(join(configDir, "settings.json"), JSON.stringify({ env: { A: "1" }, autoCompactWindow: 500_000 }));
     await makeManager({ autoCompactWindow: 200_000 }).sendMessage("w0", "hello");
-    expect(sdk.queries.at(-1)?.options.settings).toEqual({ env: { A: "1" }, autoCompactWindow: 200_000 });
+    expect(sdk.queries.at(-1)?.options.settings).toEqual({ ...guard, env: { A: "1" }, autoCompactWindow: 200_000 });
     await makeManager().sendMessage("w1", "hello");
-    expect(sdk.queries.at(-1)?.options.settings).toEqual({ env: { A: "1" } });
+    expect(sdk.queries.at(-1)?.options.settings).toEqual({ ...guard, env: { A: "1" } });
   });
 
   it("starts the session without the file when it is not valid JSON", async () => {
@@ -320,17 +416,17 @@ describe("user settings of Claude Code", () => {
     await manager.sendMessage("u2", "hello");
     const options = sdk.queries.at(-1)?.options;
     expect(options.settingSources).toEqual([]);
-    expect(options.settings).toBeUndefined();
+    expect(options.settings).toEqual(guard);
   });
 
   it("reads the file again at the next session start", async () => {
     const manager = makeManager();
     await manager.sendMessage("u3", "hello");
-    expect(sdk.queries.at(-1)?.options.settings).toBeUndefined();
+    expect(sdk.queries.at(-1)?.options.settings).toEqual(guard);
 
     writeFileSync(join(configDir, "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_USE_VERTEX: "1" } }));
     await manager.sendMessage("u4", "hello");
-    expect(sdk.queries.at(-1)?.options.settings).toEqual({ env: { CLAUDE_CODE_USE_VERTEX: "1" } });
+    expect(sdk.queries.at(-1)?.options.settings).toEqual({ ...guard, env: { CLAUDE_CODE_USE_VERTEX: "1" } });
   });
 });
 
@@ -347,7 +443,7 @@ describe("model of the user settings of Claude Code", () => {
     const options = sdk.queries.at(-1)?.options;
     expect(options.model).toBe(providerModel);
     // The model is passed as the model option, not as a setting.
-    expect(options.settings).toBeUndefined();
+    expect(options.settings).toEqual(guard);
   });
 
   it("gives way to the default model preference", async () => {

@@ -40,7 +40,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
 }
 
 /** Open links in the external browser rather than navigating the renderer. */
-function ExternalLink({ href, children }: { href?: string; children?: ReactNode }) {
+export function ExternalLink({ href, children }: { href?: string; children?: ReactNode }) {
   const onClick = (event: React.MouseEvent) => {
     event.preventDefault();
     if (href) window.open(href, "_blank", "noopener,noreferrer");

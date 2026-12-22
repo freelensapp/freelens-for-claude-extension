@@ -42,11 +42,14 @@ interface PermissionResolution {
   stopped?: boolean;
   /** Nobody was asked: the permission mode allowed the call. */
   automatic?: boolean;
+  /** Answered from claude.ai or the Claude app, which does not tell the answer; the call's card shows it. */
+  remote?: boolean;
 }
 
 /** The tag and its class of a resolved request. One that nobody decided is neutral. */
 function resolutionTag(resolution: PermissionResolution): { label: string; className: string } {
   if (resolution.stopped) return { label: "Stopped", className: styles.neutralTag };
+  if (resolution.remote) return { label: "Answered remotely", className: styles.neutralTag };
   if (resolution.automatic) return { label: "Auto-approved", className: styles.neutralTag };
   return resolution.behavior === "allow"
     ? { label: "Approved", className: styles.approvedTag }

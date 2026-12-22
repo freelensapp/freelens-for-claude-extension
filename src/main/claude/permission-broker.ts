@@ -48,6 +48,8 @@ export class PermissionBroker {
     private readonly newId: () => string,
     private readonly getResumed: () => boolean = () => false,
     private readonly getModelMeta: () => { model?: string; resolvedModel?: string } = () => ({}),
+    /** Whether a remote client can answer too; its answer comes first as an abort of the call's signal. */
+    private readonly isRemote: () => boolean = () => false,
   ) {}
 
   getMode(): PermissionMode {
@@ -135,11 +137,9 @@ export class PermissionBroker {
     const behavior = await new Promise<PermissionBehavior>((resolve) => {
       this.pending.set(requestId, { resolve });
       if (signal) {
-        if (signal.aborted) {
-          this.settle(requestId, "deny", "aborted");
-        } else {
-          signal.addEventListener("abort", () => this.settle(requestId, "deny", "aborted"), { once: true });
-        }
+        const aborted = () => this.settle(requestId, "deny", "aborted", this.isRemote() ? { remote: true } : undefined);
+        if (signal.aborted) aborted();
+        else signal.addEventListener("abort", aborted, { once: true });
       }
     });
 
@@ -167,7 +167,7 @@ export class PermissionBroker {
    */
   stopAllPending(): void {
     for (const requestId of [...this.pending.keys()]) {
-      this.settle(requestId, "deny", undefined, true);
+      this.settle(requestId, "deny", undefined, { stopped: true });
     }
   }
 
@@ -175,13 +175,13 @@ export class PermissionBroker {
     requestId: string,
     behavior: PermissionBehavior,
     reason?: string,
-    stopped = false,
+    undecided: { stopped?: true; remote?: true } = {},
   ): "settled" | "already" | "unknown" {
     const pending = this.pending.get(requestId);
     if (pending) {
       this.pending.delete(requestId);
       this.resolvedIds.add(requestId);
-      this.emit(sessionEvent("permission_resolved", { requestId, behavior, reason, ...(stopped ? { stopped } : {}) }));
+      this.emit(sessionEvent("permission_resolved", { requestId, behavior, reason, ...undecided }));
       pending.resolve(behavior);
       return "settled";
     }

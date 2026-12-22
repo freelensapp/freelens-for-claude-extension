@@ -20,6 +20,8 @@ import {
   type PermissionBehavior,
   type PermissionMode,
   type PlanLimits,
+  type RemoteControlResponse,
+  type RemoteControlState,
   type SessionErrorKind,
   type SessionEvent,
   sessionEvent,
@@ -42,6 +44,7 @@ import { IdleCompactionTimer, isWorthCompacting } from "./idle-compaction";
 import { parseUserMcpConfig } from "./mcp-config";
 import { PermissionBroker, type ResolveResult } from "./permission-broker";
 import { isPersistedToolProgress, PreparationProgress } from "./preparation-progress";
+import { approvalGuard, promptText, switchRemoteControl } from "./remote-control";
 import { buildAgents } from "./subagents";
 import { buildPlanLimits, buildUsageResponse } from "./usage";
 import { readUserSettings } from "./user-settings";
@@ -259,6 +262,9 @@ class ClusterSession {
    * of falling back to no occupancy data until the next turn.
    */
   private lastContextEvent?: SessionEvent;
+  private remoteControl: RemoteControlState = { state: "off" };
+  /** The `uuid` of the turns sent from here, to tell them from those of a remote client. */
+  private readonly ownTurns = new Set<string>();
   private readonly idleTimer = new IdleCompactionTimer(() => void this.compactIdle());
   /** The idle compaction in progress, until its `result` arrives; `done` once Claude Code reported the summary. */
   private idleCompaction?: { done: boolean };
@@ -283,6 +289,7 @@ class ClusterSession {
       () => randomUUID(),
       () => this.resumed,
       () => ({ model: this.selectedModel, resolvedModel: this.resolvedModel }),
+      () => this.remoteControl.state !== "off",
     );
     // Restore the persisted permission mode (mutating setMode directly, without
     // re-persisting) and the transcript so a reconnecting page replays history.
@@ -327,6 +334,7 @@ class ClusterSession {
     // or set in-memory since) so a reconnecting page shows it immediately,
     // without waiting for a turn.
     if (this.lastContextEvent) listener(this.lastContextEvent);
+    if (this.remoteControl.state !== "off") listener(sessionEvent("remote_control", this.remoteControl));
     const limits = this.limits.latest();
     if (limits) listener(limits);
     // The calls whose kubectl is still being prepared show how far it got.
@@ -494,7 +502,10 @@ class ClusterSession {
   }
 
   private pushInput(text: string): void {
+    const uuid = randomUUID();
+    this.ownTurns.add(uuid);
     this.input.push({
+      uuid,
       type: "user",
       message: { role: "user", content: text },
       parent_tool_use_id: null,
@@ -597,7 +608,12 @@ class ClusterSession {
     const userSettings = readUserSettings();
     this.userSettingsModel = userSettings.model;
     const { autoCompactWindow, basePromptEnabled, basePrompt, customAgentRules } = this.preferences;
-    const settings: Settings = { ...userSettings.settings, ...(autoCompactWindow > 0 ? { autoCompactWindow } : {}) };
+    const mcpServers = this.buildMcpServers(client);
+    const settings: Settings = {
+      ...userSettings.settings,
+      ...approvalGuard(Object.keys(mcpServers).filter((name) => name !== MCP_SERVER_NAME)),
+      ...(autoCompactWindow > 0 ? { autoCompactWindow } : {}),
+    };
     // The chat's model selector and the default model preference win over the
     // settings file, which a third-party provider can need for its model ids.
     const model = this.selectedModel ?? userSettings.model;
@@ -607,7 +623,7 @@ class ClusterSession {
         abortController: this.abort,
         pathToClaudeCodeExecutable: this.claudeCodePath,
         cwd: this.dir,
-        mcpServers: this.buildMcpServers(client),
+        mcpServers,
         // Only the `mcpServers` option counts; ignore any MCP config from
         // settings files, plugins, or agent frontmatter.
         strictMcpConfig: true,
@@ -624,7 +640,7 @@ class ClusterSession {
         // authenticate to it are taken from the user's settings file. The
         // auto-compact window is read at the start only, so it is not changed later.
         settingSources: [],
-        ...(Object.keys(settings).length > 0 ? { settings } : {}),
+        settings,
         // `env` can hold tokens, and the SDK's default puts the settings on the
         // command line, where every user of the machine can read them.
         settingsDelivery: "initialize",
@@ -785,6 +801,7 @@ class ClusterSession {
       }
     } finally {
       this.idleTimer.cacheLost();
+      this.setRemoteState({ state: "off" });
       this.idleCompaction = undefined;
       this.turnStopped = false;
       this.broker.denyAllPending("the session ended");
@@ -823,8 +840,15 @@ class ClusterSession {
           content?: string;
           compact_metadata?: { trigger?: "manual" | "auto"; pre_tokens?: number };
           tool_use_id?: string;
+          permissionMode?: string;
+          state?: string;
+          detail?: string;
         };
-        if (system.subtype === "init") {
+        this.keepDefaultMode(system.permissionMode);
+        if (system.subtype === "bridge_state") {
+          this.remoteControlChanged(system.state, system.detail);
+        } else if (system.subtype === "init") {
+          this.remoteTurnStarted();
           if (system.session_id) this.captureSessionId(system.session_id);
           let metaChanged = false;
           if (system.model && system.model !== this.resolvedModel) {
@@ -936,6 +960,7 @@ class ClusterSession {
         break;
       }
       case "user": {
+        this.showRemotePrompt(message);
         const parentCallId = message.parent_tool_use_id ?? undefined;
         const blocks = (message.message?.content ?? []) as ContentBlock[];
         if (!Array.isArray(blocks)) break;
@@ -1023,6 +1048,77 @@ class ClusterSession {
       // Interrupt is best-effort; ignore if the query is not streaming.
     }
     this.setWorking(false);
+  }
+
+  /**
+   * Connect the chat to claude.ai, or disconnect it. Starts the session when
+   * needed, without a turn. Resolves with an `error` when Claude Code refuses,
+   * as without a claude.ai login or by a policy of the organization.
+   */
+  async setRemoteControl(enabled: boolean): Promise<RemoteControlResponse> {
+    await this.ensureStarted();
+    const handle = this.queryHandle;
+    if (!handle) return { error: "Claude Code is not available." };
+    if (enabled) this.setRemoteState({ state: "connecting" });
+    try {
+      const url = await switchRemoteControl(handle, enabled, `Freelens: ${this.client?.clusterName ?? this.clusterId}`);
+      // Claude Code can report the connection before it answers with the address.
+      const { state } = this.remoteControl;
+      this.setRemoteState(enabled ? { state: state === "connected" ? state : "connecting", url } : { state: "off" });
+      return {};
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (enabled) this.setRemoteState({ state: "off" });
+      return { error: message };
+    }
+  }
+
+  private setRemoteState(state: RemoteControlState): void {
+    if (state.state === "off" && this.remoteControl.state === "off") return;
+    this.remoteControl = state;
+    this.emit(sessionEvent("remote_control", state));
+  }
+
+  /** Follow the connection as Claude Code reports it. */
+  private remoteControlChanged(state: string | undefined, detail: string | undefined): void {
+    Common.logger.info(`[for-claude] remote control: ${state}`);
+    if (this.remoteControl.state === "off") return;
+    const { url } = this.remoteControl;
+    if (state === "failed" || state === "disconnected") {
+      this.setRemoteState({ state: "off", error: detail || `Remote Control ended (${state}).` });
+    } else {
+      this.setRemoteState({ state: state === "connected" ? "connected" : "connecting", url });
+    }
+  }
+
+  /**
+   * A remote client can switch the mode of Claude Code. The mode of the chat is
+   * the broker's, and Claude Code stays in its default one, as another could
+   * refuse calls that the broker allows.
+   */
+  private keepDefaultMode(mode: string | undefined): void {
+    if (this.remoteControl.state === "off" || !mode || mode === "default") return;
+    this.queryHandle?.setPermissionMode("default").catch((error: unknown) => {
+      Common.logger.warn(`[for-claude] could not restore the permission mode: ${error}`);
+    });
+  }
+
+  /** A turn that nobody started here was sent by a remote client. */
+  private remoteTurnStarted(): void {
+    if (this.remoteControl.state === "off" || this.working) return;
+    this.idleTimer.cancel();
+    this.thinkingText = "";
+    this.setWorking(true);
+  }
+
+  /** Show a prompt that a remote client sent; the chat has the prompts sent from here already. */
+  private showRemotePrompt(message: SDKUserMessage): void {
+    if (this.remoteControl.state === "off" || (message.uuid && this.ownTurns.has(message.uuid))) return;
+    const text = promptText(message);
+    if (!text) return;
+    this.lastUserText = text;
+    this.emit(sessionEvent("user_message", { text, timestamp: new Date().toISOString() }));
+    this.remoteTurnStarted();
   }
 
   /**
@@ -1278,6 +1374,11 @@ export class SessionManager {
   /** Re-run the last user turn after a failure; reports whether it was accepted. */
   async retry(clusterId: string): Promise<"accepted" | "nothing_to_retry"> {
     return this.getOrCreate(clusterId).retry();
+  }
+
+  /** Connect the chat of a cluster to claude.ai, or disconnect it. */
+  async setRemoteControl(clusterId: string, enabled: boolean): Promise<RemoteControlResponse> {
+    return this.getOrCreate(clusterId).setRemoteControl(enabled);
   }
 
   /** The `/usage` data for a cluster; initializes the session if needed. */
