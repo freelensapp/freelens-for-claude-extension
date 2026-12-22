@@ -194,7 +194,7 @@ src/
       code-viewer.tsx      # read-only code block in the host's MonacoEditor, with language label and copy button
       menu-entry.tsx       # "Ask Claude" kube object menu item, generic over the host's model class; opens the dialog
       ask-claude-dialog.tsx # "Ask Claude" dialog in the host's Dialog: question, context to read, time range, preview
-      preferences.tsx      # preferences page body + hint (incl. MCP switch/textarea, subagent toggle, shortcuts textarea)
+      preferences.tsx      # preferences page body + hint (the texts of several lines in the host's MonacoEditor)
       markdown.tsx         # react-markdown wrapper (code blocks, links)
       onboarding.tsx       # Claude Code missing / not detected panel
       slash-menu.tsx       # slash-command autocomplete popup shown above the input

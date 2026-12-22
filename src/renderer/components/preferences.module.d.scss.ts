@@ -6,6 +6,6 @@ declare const classNames: {
   readonly mono: "mono";
   readonly number: "number";
   readonly select: "select";
-  readonly textarea: "textarea";
+  readonly editor: "editor";
 };
 export = classNames;
