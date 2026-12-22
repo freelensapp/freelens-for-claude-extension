@@ -4,7 +4,14 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MCP_CONFIGURATION, DEFAULT_POD_LOGS_TAIL_LINES, PreferencesStore } from "./preferences-store";
+import {
+  DEFAULT_IDLE_COMPACTION_TOKENS,
+  DEFAULT_MCP_CONFIGURATION,
+  DEFAULT_POD_LOGS_TAIL_LINES,
+  MIN_IDLE_COMPACTION_TOKENS,
+  normalizeIdleCompactionTokens,
+  PreferencesStore,
+} from "./preferences-store";
 
 describe("PreferencesStore", () => {
   it("starts with the documented defaults", () => {
@@ -18,6 +25,8 @@ describe("PreferencesStore", () => {
     expect(store.mcpConfiguration).toBe(DEFAULT_MCP_CONFIGURATION);
     expect(store.subagentsEnabled).toBe(true);
     expect(store.yoloModeEnabled).toBe(false);
+    expect(store.idleCompactionEnabled).toBe(true);
+    expect(store.idleCompactionTokens).toBe(DEFAULT_IDLE_COMPACTION_TOKENS);
     expect(store.promptShortcuts).toBe("[]");
   });
 
@@ -32,6 +41,8 @@ describe("PreferencesStore", () => {
     store.mcpConfiguration = '{ "mcpServers": { "x": { "command": "foo" } } }';
     store.subagentsEnabled = false;
     store.yoloModeEnabled = true;
+    store.idleCompactionEnabled = false;
+    store.idleCompactionTokens = 120_000;
     store.promptShortcuts = '[{ "title": "Nodes", "prompt": "List nodes" }]';
 
     const restored = new PreferencesStore();
@@ -45,7 +56,18 @@ describe("PreferencesStore", () => {
     expect(restored.mcpConfiguration).toBe('{ "mcpServers": { "x": { "command": "foo" } } }');
     expect(restored.subagentsEnabled).toBe(false);
     expect(restored.yoloModeEnabled).toBe(true);
+    expect(restored.idleCompactionEnabled).toBe(false);
+    expect(restored.idleCompactionTokens).toBe(120_000);
     expect(restored.promptShortcuts).toBe('[{ "title": "Nodes", "prompt": "List nodes" }]');
+  });
+
+  it("keeps the threshold of idle compaction usable", () => {
+    expect(normalizeIdleCompactionTokens(150_000.4)).toBe(150_000);
+    expect(normalizeIdleCompactionTokens(1)).toBe(MIN_IDLE_COMPACTION_TOKENS);
+    expect(normalizeIdleCompactionTokens(Number.NaN)).toBe(DEFAULT_IDLE_COMPACTION_TOKENS);
+    const store = new PreferencesStore();
+    store.fromStore({ idleCompactionTokens: 10 });
+    expect(store.idleCompactionTokens).toBe(MIN_IDLE_COMPACTION_TOKENS);
   });
 
   it("fromStore fills missing fields with defaults", () => {

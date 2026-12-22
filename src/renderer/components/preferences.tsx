@@ -5,7 +5,11 @@
 
 import { Renderer } from "@freelensapp/extensions";
 import { useState } from "react";
-import { PreferencesStore } from "../../common/preferences-store";
+import {
+  MIN_IDLE_COMPACTION_TOKENS,
+  normalizeIdleCompactionTokens,
+  PreferencesStore,
+} from "../../common/preferences-store";
 import { MODEL_CHOICES } from "../../common/protocol";
 import styles from "./preferences.module.scss";
 
@@ -29,6 +33,8 @@ export function PreferencesInput() {
   const [mcpConfiguration, setMcpConfiguration] = useState(prefs.mcpConfiguration);
   const [subagentsEnabled, setSubagentsEnabled] = useState(prefs.subagentsEnabled);
   const [yoloModeEnabled, setYoloModeEnabled] = useState(prefs.yoloModeEnabled);
+  const [idleCompactionEnabled, setIdleCompactionEnabled] = useState(prefs.idleCompactionEnabled);
+  const [idleCompactionTokens, setIdleCompactionTokens] = useState(String(prefs.idleCompactionTokens));
   const [promptShortcuts, setPromptShortcuts] = useState(prefs.promptShortcuts);
 
   const onPathChange = (value: string) => {
@@ -76,6 +82,18 @@ export function PreferencesInput() {
   const onYoloModeEnabledChange = (checked: boolean) => {
     setYoloModeEnabled(checked);
     prefs.yoloModeEnabled = checked;
+  };
+
+  const onIdleCompactionEnabledChange = (checked: boolean) => {
+    setIdleCompactionEnabled(checked);
+    prefs.idleCompactionEnabled = checked;
+  };
+
+  const onIdleCompactionTokensBlur = () => {
+    // Only on blur: every number passes values below the lowest one while it is typed.
+    const tokens = normalizeIdleCompactionTokens(Number.parseInt(idleCompactionTokens, 10));
+    setIdleCompactionTokens(String(tokens));
+    prefs.idleCompactionTokens = tokens;
   };
 
   const onPromptShortcutsBlur = () => {
@@ -179,6 +197,35 @@ export function PreferencesInput() {
         </Switch>
         <div className={styles.hint}>
           Lets Claude delegate deep read-only investigations to a separate context. Applied at the next new chat.
+        </div>
+      </div>
+
+      <div className={styles.field}>
+        <Switch checked={idleCompactionEnabled} onChange={onIdleCompactionEnabledChange}>
+          Compact idle conversations
+        </Switch>
+        <div className={styles.hint}>
+          Replaces a long conversation with a summary after about an hour without a message, shortly before its prompt
+          cache expires, so that your next message costs less. Works only with the one-hour prompt cache, which Claude
+          Code uses on a Claude subscription.
+        </div>
+      </div>
+
+      <div className={idleCompactionEnabled ? styles.field : `${styles.field} ${styles.dimmed}`}>
+        <SubTitle title="Idle compaction threshold" />
+        <Input
+          theme="round-black"
+          type="number"
+          min={MIN_IDLE_COMPACTION_TOKENS}
+          step={10_000}
+          value={idleCompactionTokens}
+          onChange={setIdleCompactionTokens}
+          onBlur={onIdleCompactionTokensBlur}
+          className={styles.number}
+        />
+        <div className={styles.hint}>
+          Context size, in tokens, from which an idle conversation is compacted. The lowest value is{" "}
+          {MIN_IDLE_COMPACTION_TOKENS}.
         </div>
       </div>
 

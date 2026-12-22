@@ -22,6 +22,8 @@ const sdk = vi.hoisted(() => {
   // (biome's noExplicitAny is off for this repo).
   class FakeQuery {
     options: any;
+    /** The turns pushed to Claude Code. */
+    turns: string[] = [];
     private readonly buffer: any[] = [];
     private waiter?: () => void;
     private done = false;
@@ -74,8 +76,11 @@ const sdk = vi.hoisted(() => {
 });
 
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
-  query: (args: { options: unknown }) => {
+  query: (args: { options: unknown; prompt: AsyncIterable<{ message: { content: string } }> }) => {
     const q = new sdk.FakeQuery(args.options);
+    void (async () => {
+      for await (const turn of args.prompt) q.turns.push(turn.message.content);
+    })();
     sdk.queries.push(q);
     return q;
   },
@@ -100,6 +105,7 @@ vi.mock("../tools/kube-client", () => ({
 
 // Imported after the mocks are registered.
 const { DISPOSE_ALL_TIMEOUT_MS, SessionManager } = await import("./session-manager");
+const { IDLE_COMPACTION_DEADLINE_MS, IDLE_COMPACTION_DELAY_MS } = await import("./idle-compaction");
 
 let baseDir: string;
 /** The Claude Code configuration directory the sessions read, empty unless a test writes to it. */
@@ -119,6 +125,8 @@ function makeManager(
     mcpConfiguration: '{ "mcpServers": {} }',
     subagentsEnabled: true,
     yoloModeEnabled: false,
+    idleCompactionEnabled: true,
+    idleCompactionTokens: 200_000,
     promptShortcuts: "[]",
     ...prefs,
   };
@@ -322,6 +330,163 @@ describe("disposeAll", () => {
     await manager.sendMessage("d1", "hello");
     await manager.disposeAll();
     expect(Common.logger.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("idle compaction", () => {
+  const oneHour = { ephemeral_1h_input_tokens: 500, ephemeral_5m_input_tokens: 0 };
+  const fiveMinutes = { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 500 };
+  let events: SessionEvent[];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    events = [];
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Lets the messages through without letting time pass. */
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+
+  function setContext(totalTokens: number, more: Record<string, unknown> = {}) {
+    const q = sdk.queries[0];
+    q.getContextUsage = async () => ({
+      model: "m",
+      categories: [],
+      maxTokens: 1_000_000,
+      percentage: 1,
+      totalTokens,
+      ...more,
+    });
+  }
+
+  async function answer(cacheCreation: unknown = oneHour, parent: string | null = null) {
+    sdk.queries[0].emit({
+      type: "assistant",
+      parent_tool_use_id: parent,
+      message: { content: [], usage: { cache_creation: cacheCreation } },
+    });
+    await settle();
+  }
+
+  async function endTurn(subtype = "success") {
+    sdk.queries[0].emit({ type: "result", subtype });
+    await settle();
+  }
+
+  async function idleChat(prefs: Partial<PreferencesState> = {}, tokens = 250_000) {
+    const manager = makeManager(prefs);
+    manager.subscribe("i0", (event) => events.push(event));
+    await manager.sendMessage("i0", "hello");
+    setContext(tokens);
+    await answer();
+    await endTurn();
+    return manager;
+  }
+
+  const turns = () => sdk.queries[0].turns;
+
+  it("compacts a long conversation before its one-hour cache expires", async () => {
+    await idleChat();
+    await vi.advanceTimersByTimeAsync(IDLE_COMPACTION_DELAY_MS - 1);
+    expect(turns()).toEqual(["hello"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(turns()).toEqual(["hello", "/compact"]);
+    expect(events.at(-1)).toMatchObject({ type: "status", data: { state: "working" } });
+
+    setContext(40_000);
+    sdk.queries[0].emit({
+      type: "system",
+      subtype: "compact_boundary",
+      compact_metadata: { trigger: "manual", pre_tokens: 250_000 },
+    });
+    await endTurn();
+    expect(events.find((event) => event.type === "compaction")?.data).toEqual({ trigger: "idle", preTokens: 250_000 });
+    expect(events.filter((event) => event.type === "user_message")).toHaveLength(1);
+    expect(events.findLast((event) => event.type === "status")?.data).toEqual({ state: "idle" });
+
+    // Once per pause.
+    await vi.advanceTimersByTimeAsync(3 * IDLE_COMPACTION_DELAY_MS);
+    expect(turns()).toHaveLength(2);
+  });
+
+  it.each([
+    ["the preference is off", { idleCompactionEnabled: false }, 250_000],
+    ["the conversation is below the threshold", {}, 199_999],
+    ["the threshold of the preference is not reached", { idleCompactionTokens: 300_000 }, 250_000],
+  ])("does nothing when %s", async (_reason, prefs, tokens) => {
+    await idleChat(prefs, tokens);
+    await vi.advanceTimersByTimeAsync(2 * IDLE_COMPACTION_DELAY_MS);
+    expect(turns()).toEqual(["hello"]);
+  });
+
+  it("does nothing when the user turned automatic compaction off", async () => {
+    await idleChat();
+    setContext(250_000, { isAutoCompactEnabled: false });
+    await vi.advanceTimersByTimeAsync(2 * IDLE_COMPACTION_DELAY_MS);
+    expect(turns()).toEqual(["hello"]);
+  });
+
+  it("leaves a conversation in the five-minute cache alone, whatever a subagent wrote", async () => {
+    const manager = makeManager();
+    await manager.sendMessage("i0", "hello");
+    setContext(250_000);
+    await answer(fiveMinutes);
+    await answer(oneHour, "toolu_agent");
+    await endTurn();
+    await vi.advanceTimersByTimeAsync(2 * IDLE_COMPACTION_DELAY_MS);
+    expect(turns()).toEqual(["hello"]);
+  });
+
+  it("counts from the last answer, and not while a turn runs", async () => {
+    const manager = await idleChat();
+    await vi.advanceTimersByTimeAsync(IDLE_COMPACTION_DELAY_MS / 2);
+    await manager.sendMessage("i0", "more");
+    await vi.advanceTimersByTimeAsync(IDLE_COMPACTION_DELAY_MS);
+    expect(turns()).toEqual(["hello", "more"]);
+    await answer();
+    await endTurn();
+    await vi.advanceTimersByTimeAsync(IDLE_COMPACTION_DELAY_MS);
+    expect(turns()).toEqual(["hello", "more", "/compact"]);
+  });
+
+  it("does nothing once the cache has expired while the computer slept", async () => {
+    await idleChat();
+    vi.setSystemTime(Date.now() + IDLE_COMPACTION_DEADLINE_MS);
+    await vi.advanceTimersByTimeAsync(IDLE_COMPACTION_DELAY_MS);
+    expect(turns()).toEqual(["hello"]);
+  });
+
+  it("does nothing after a change of the model, which has no cache yet", async () => {
+    const manager = await idleChat();
+    manager.setModel("i0", "haiku");
+    await vi.advanceTimersByTimeAsync(2 * IDLE_COMPACTION_DELAY_MS);
+    expect(turns()).toEqual(["hello"]);
+  });
+
+  it("does not repeat a compaction that freed little", async () => {
+    const manager = await idleChat();
+    await vi.advanceTimersByTimeAsync(IDLE_COMPACTION_DELAY_MS);
+    setContext(210_000);
+    sdk.queries[0].emit({ type: "system", subtype: "compact_boundary", compact_metadata: {} });
+    await endTurn();
+
+    await manager.sendMessage("i0", "more");
+    setContext(220_000);
+    await answer();
+    await endTurn();
+    await vi.advanceTimersByTimeAsync(IDLE_COMPACTION_DELAY_MS);
+    expect(turns()).toEqual(["hello", "/compact", "more"]);
+  });
+
+  it("keeps a failure out of the chat", async () => {
+    await idleChat();
+    await vi.advanceTimersByTimeAsync(IDLE_COMPACTION_DELAY_MS);
+    await endTurn("error_during_execution");
+    expect(events.filter((event) => event.type === "error")).toEqual([]);
+    expect(Common.logger.warn).toHaveBeenCalledWith(expect.stringContaining("idle compaction failed"));
   });
 });
 

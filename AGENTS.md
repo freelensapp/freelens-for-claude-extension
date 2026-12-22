@@ -131,7 +131,7 @@ src/
   common/
     bridge-store.ts        # ExtensionStore: bridge port synced main -> renderer (token always empty); IPC channel + BridgeConnection type
     session-store.ts       # ChatSessionStore: per-cluster sessionId + permission mode + model
-    preferences-store.ts   # PreferencesStore: pod logs, agent rules, path override, default model, MCP config, subagents, prompt shortcuts
+    preferences-store.ts   # PreferencesStore: pod logs, agent rules, path override, default model, MCP config, subagents, idle compaction, prompt shortcuts
     ask-claude.ts          # questions, context sources and the prompt of the "Ask Claude" dialog (renderer-free)
     prompt-shortcuts.ts    # built-in quick-prompt chips + parser for the promptShortcuts preference (renderer-free)
     protocol.ts            # shared request/response and SSE event types (usage, context, compaction, model, retry, thinking, local command output, tool_progress, tool result outcome, turn_stopped, parentCallId, mcp/slash meta); ClusterUsageResponse (/usage dialog data), ClusterContextResponse (/context donut data)
@@ -143,6 +143,7 @@ src/
       context.ts           # buildContextResponse: shape SDK getContextUsage() into ClusterContextResponse (drops free-space category)
       permission-broker.ts # permission modes + approval request/resolve (mutating + consent-required reads + external MCP tools); pending approvals resolved as stopped on Stop, calls the mode allowed as automatic
       preparation-progress.ts # kubectl preparation of a kubectl/helm call -> tool_progress events (250 ms throttle, stop on interrupt, replay)
+      idle-compaction.ts   # when an idle conversation is due for compaction (before the one-hour cache expires) and whether it is worth it
       mcp-config.ts        # parse/validate Claude-Desktop-style user MCP JSON into SDK server configs (never throws)
       subagents.ts         # cluster-analyzer definition: read-only investigator subagent
       usage.ts             # buildUsageResponse: shape SDK accountInfo + /usage data into ClusterUsageResponse
@@ -263,6 +264,29 @@ for the update. Do not fall back to `argv` for an older version. The user's MCP
 servers, whose `env` and `headers` hold tokens too, go over stdin by the SDK's
 default (`mcpServersDelivery`), which needs 2.1.326. Raise the minimum when an
 SDK option needs a newer Claude Code.
+
+Claude Code compacts an idle conversation by itself only in the terminal, the
+VS Code panel and the desktop app, not in a session of the SDK, so the session
+does it: `idle-compaction.ts` tells when, and `ClusterSession.compactIdle`
+sends `/compact` as a turn that is not the user's. Compaction reads the whole
+conversation, which is cheap only from the prompt cache, so everything hangs on
+the cache:
+
+- It is due 54 minutes after the last answer of the main conversation, and only
+  when the API wrote to the one-hour cache (`cache_creation` of the answer's
+  usage). The requests of a subagent have a cache of their own and do not count.
+  With the five-minute cache of an API key there is no idle compaction.
+- After 58 minutes, when the computer slept past the moment, it is skipped: the
+  cache is gone, and compaction would cost what it is to save. A change of the
+  model or the effort cancels it for the same reason, and so does a restart of
+  Freelens, as nothing says then how old the cache is.
+- What compaction leaves includes the system prompt and the tools, about 30k
+  tokens and more with MCP servers. `isWorthCompacting` asks for a growth of
+  half the threshold since the last idle compaction; without it a conversation
+  that stays above the threshold would be compacted after every pause.
+- `DISABLE_AUTO_COMPACT` of the user turns it off too (`isAutoCompactEnabled` of
+  the context usage). The user's `idleCompaction` setting does not reach the
+  chat, as no settings file is loaded.
 
 The permission mode of a chat (`PERMISSION_MODES` in `protocol.ts`) is
 decided by `PermissionBroker` alone; the SDK always runs in its `default`
