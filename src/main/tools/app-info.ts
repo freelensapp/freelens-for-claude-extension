@@ -6,6 +6,8 @@
 import { arch, release } from "node:os";
 import { Common, Main } from "@freelensapp/extensions";
 
+import type { NamespaceView } from "../../common/protocol";
+
 export const appInfoSchema = {};
 
 /** What the extension knows about itself, which the host's API does not give. */
@@ -13,6 +15,28 @@ export interface ExtensionInfo {
   name: string;
   version: string;
   claudeCodeVersion?: string;
+}
+
+/** What the tool needs beyond the host's API. */
+export interface AppContext {
+  extension: ExtensionInfo;
+  /** Absent until the frame of the cluster has reported its filter. */
+  namespaces?: NamespaceView;
+}
+
+/** The most namespaces named in one line; the rest are counted. */
+const MAX_NAMES = 100;
+
+function names(list: string[]): string {
+  const rest = list.length - MAX_NAMES;
+  return list.slice(0, MAX_NAMES).join(", ") + (rest > 0 ? `, and ${rest} more` : "");
+}
+
+function namespaceLines({ listed, selected }: NamespaceView): string[] {
+  return [
+    `- namespaces selected in the filter: ${selected.length > 0 ? names(selected) : "all"}`,
+    ...(listed.length > 0 ? [`- namespaces the filter offers: ${names(listed)}`] : []),
+  ];
 }
 
 function operatingSystem(): string {
@@ -24,10 +48,10 @@ function operatingSystem(): string {
 }
 
 /** The cluster of the chat as Freelens lists it. The kubeconfig path stays out, as it names the user. */
-function clusterLines(clusterId: string): string[] {
+function clusterLines(clusterId: string, namespaces?: NamespaceView): string[] {
   const cluster = Main.Catalog.getClusterById(clusterId);
   if (!cluster) return [];
-  const { distribution, kubernetesVersion, nodeCount } = cluster.metadata ?? {};
+  const { distribution, kubernetesVersion } = cluster.metadata ?? {};
   return [
     "",
     `Cluster of this chat: ${cluster.name}`,
@@ -35,12 +59,12 @@ function clusterLines(clusterId: string): string[] {
     `- status: ${cluster.status}`,
     ...(distribution ? [`- distribution: ${distribution}`] : []),
     ...(kubernetesVersion ? [`- Kubernetes: ${kubernetesVersion}`] : []),
-    ...(nodeCount === undefined ? [] : [`- nodes: ${nodeCount}`]),
+    ...(namespaces ? namespaceLines(namespaces) : []),
   ];
 }
 
 /** Describe the Freelens application the chat runs in, its enabled extensions and the chat's cluster in it. */
-export async function runAppInfo(clusterId: string, extension: ExtensionInfo): Promise<string> {
+export async function runAppInfo(clusterId: string, { extension, namespaces }: AppContext): Promise<string> {
   const { electron, chrome, node } = process.versions;
   const others = Common.App.getEnabledExtensions()
     .filter((name) => name !== extension.name)
@@ -58,6 +82,6 @@ export async function runAppInfo(clusterId: string, extension: ExtensionInfo): P
       ? "Other enabled extensions (Freelens does not tell their versions):"
       : "No other extension is enabled.",
     ...others.map((name) => `- ${name}`),
-    ...clusterLines(clusterId),
+    ...clusterLines(clusterId, namespaces),
   ].join("\n");
 }

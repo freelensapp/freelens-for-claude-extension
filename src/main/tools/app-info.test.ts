@@ -18,7 +18,7 @@ describe("runAppInfo", () => {
 
   it("names the versions and the other enabled extensions, sorted", async () => {
     vi.mocked(Common.App.getEnabledExtensions).mockReturnValue(["zeta", NAME, "@org/alpha"]);
-    const out = await runAppInfo("c1", extension);
+    const out = await runAppInfo("c1", { extension });
     expect(out).toContain("Freelens 2.2.0\n");
     expect(out).toContain(`This chat: ${NAME} 1.2.3\n- Claude Code: 2.1.355`);
     expect(out).toContain("does not tell their versions):\n- @org/alpha\n- zeta");
@@ -34,17 +34,29 @@ describe("runAppInfo", () => {
       status: "connected",
       labels: {},
       isActive: true,
-      metadata: { distribution: "kind", nodeCount: 0 },
+      metadata: { distribution: "kind" },
     } as unknown as Common.Clusters.ClusterInfo);
-    const out = await runAppInfo("c1", extension);
+    const out = await runAppInfo("c1", { extension });
     expect(out).toContain("Cluster of this chat: prod\n- kubeconfig context: prod-ctx\n- status: connected");
-    expect(out).toContain("- distribution: kind\n- nodes: 0");
+    expect(out).toContain("- distribution: kind");
     expect(out).not.toContain("Kubernetes:");
     expect(out).not.toContain("someone");
   });
 
+  it("tells the namespace filter, and counts what is over the limit", async () => {
+    vi.mocked(Main.Catalog.getClusterById).mockReturnValue({ name: "prod" } as unknown as Common.Clusters.ClusterInfo);
+    const some = await runAppInfo("c1", { extension, namespaces: { listed: ["a", "b"], selected: ["b"] } });
+    expect(some).toContain("- namespaces selected in the filter: b\n- namespaces the filter offers: a, b");
+
+    const listed = Array.from({ length: 103 }, (_, index) => `ns-${index}`);
+    const all = await runAppInfo("c1", { extension, namespaces: { listed, selected: [] } });
+    expect(all).toContain("- namespaces selected in the filter: all\n");
+    expect(all).toContain("ns-99, and 3 more");
+    expect(await runAppInfo("c1", { extension })).not.toContain("filter");
+  });
+
   it("says when there is no other extension and leaves out an unknown cluster", async () => {
-    const out = await runAppInfo("gone", { name: NAME, version: "1.2.3" });
+    const out = await runAppInfo("gone", { extension: { name: NAME, version: "1.2.3" } });
     expect(out).toContain("- Claude Code: unknown version");
     expect(out.endsWith("No other extension is enabled.")).toBe(true);
   });

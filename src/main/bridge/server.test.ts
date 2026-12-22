@@ -49,6 +49,7 @@ const sessionManager = {
   setModel: vi.fn(() => {}),
   setEffort: vi.fn(() => {}),
   setRemoteControl: vi.fn(async () => ({})),
+  setNamespaceView: vi.fn(),
   retry,
   getClusterUsage,
   getClusterModels,
@@ -297,6 +298,16 @@ describe("remote control route", () => {
     expect((await authedPost("/clusters/c1/remote-control", { enabled: true })).status).toBe(200);
     expect(sessionManager.setRemoteControl).toHaveBeenCalledExactlyOnceWith("c1", true);
     expect((await authedPost("/clusters/c1/remote-control", { enabled: "yes" })).status).toBe(400);
+  });
+});
+
+describe("namespaces route", () => {
+  it("takes lists of names only", async () => {
+    const view = { listed: ["a", "b"], selected: ["a"] };
+    expect((await authedPost("/clusters/c1/namespaces", view)).status).toBe(200);
+    expect(sessionManager.setNamespaceView).toHaveBeenCalledExactlyOnceWith("c1", view);
+    expect((await authedPost("/clusters/c1/namespaces", { listed: ["a"], selected: [1] })).status).toBe(400);
+    expect((await authedPost("/clusters/c1/namespaces", { listed: ["a"] })).status).toBe(400);
   });
 });
 

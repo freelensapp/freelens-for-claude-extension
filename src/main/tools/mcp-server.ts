@@ -23,7 +23,7 @@ import { runWarningEvents, type WarningEventsInput, warningEventsSchema } from "
 
 import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 
-import type { ExtensionInfo } from "./app-info";
+import type { AppContext } from "./app-info";
 import type { PreparationReports } from "./cli-exec";
 import type { KubeClient } from "./kube-client";
 
@@ -95,8 +95,9 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
   freelens_cluster_version: "Report the Kubernetes API server version (gitVersion, major/minor, platform, buildDate).",
   freelens_app_info:
     "Describe the Freelens application this chat runs in: its version, the operating system, the names of the " +
-    "enabled extensions, and how it lists this cluster. Use it for a question about Freelens or its extensions, and " +
-    "for a bug report.",
+    "enabled extensions, how it lists this cluster, and the namespaces the user has selected in its namespace filter. " +
+    "Use it for a question about Freelens or its extensions, for a bug report, and when the user refers to what they " +
+    "are looking at or to the selected namespaces.",
   freelens_create_resource: "Create a Kubernetes resource from a full manifest. Requires user approval.",
   freelens_update_resource: "Replace a Kubernetes resource with a full manifest. Requires user approval.",
   freelens_patch_resource:
@@ -152,13 +153,13 @@ export function toolUseIdOf(extra: unknown): string | undefined {
 
 /**
  * Build an in-process MCP server exposing the Kubernetes tools, bound to a
- * single cluster's kube client. `extensionInfo` is read on each call too. `podLogsTailLines` is read lazily on each call
+ * single cluster's kube client. `appContext` is read on each call too. `podLogsTailLines` is read lazily on each call
  * so a preference change applies without rebuilding the server. The kubectl
  * and helm tools report the preparation of their kubectl to `preparations`.
  */
 export function createKubeMcpServer(
   client: KubeClient,
-  extensionInfo: () => ExtensionInfo,
+  appContext: () => AppContext,
   podLogsTailLines: () => number = () => DEFAULT_POD_LOGS_TAIL_LINES,
   registry: ProcessRegistry = new ProcessRegistry(),
   preparations?: PreparationReports,
@@ -183,8 +184,14 @@ export function createKubeMcpServer(
       tool("freelens_cluster_version", TOOL_DESCRIPTIONS.freelens_cluster_version, clusterVersionSchema, () =>
         guard(() => runClusterVersion(client)),
       ),
-      tool("freelens_app_info", TOOL_DESCRIPTIONS.freelens_app_info, appInfoSchema, () =>
-        guard(() => runAppInfo(client.clusterId, extensionInfo())),
+      // Claude Code puts tools behind a search and shows Claude their names only. This name does not tell
+      // that the namespace filter is here, so Claude would answer that it cannot see it.
+      tool(
+        "freelens_app_info",
+        TOOL_DESCRIPTIONS.freelens_app_info,
+        appInfoSchema,
+        () => guard(() => runAppInfo(client.clusterId, appContext())),
+        { alwaysLoad: true },
       ),
       tool(
         "freelens_create_resource",

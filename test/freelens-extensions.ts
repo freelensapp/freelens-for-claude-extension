@@ -9,6 +9,7 @@
 // Only the surface the tests exercise is stubbed here, and only at runtime: the
 // tests are type-checked against the real declaration of the package. Extend it
 // as your tests need more of the host API.
+import { observable } from "mobx";
 import React from "react";
 import { vi } from "vitest";
 
@@ -90,6 +91,13 @@ export const Renderer = {
     LineProgress,
     MonacoEditor,
     SubTitle,
+  },
+  K8sApi: {
+    namespaceStore: observable({
+      allowedNamespaces: [] as string[],
+      contextNamespaces: [] as string[],
+      areAllSelectedImplicitly: true,
+    }),
   },
   Ipc,
 };

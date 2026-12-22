@@ -25,10 +25,53 @@ describe("toolUseIdOf", () => {
   });
 });
 
+/** Connect to the SDK's MCP server as Claude Code does, and collect what it sends. */
+async function connect(server: ReturnType<typeof createKubeMcpServer>) {
+  const sent: {
+    id?: number;
+    result?: { content?: { text: string }[]; isError?: boolean; tools?: { name: string; _meta?: unknown }[] };
+  }[] = [];
+  let deliver: ((message: unknown) => void) | undefined;
+  const transport = {
+    start: async () => {},
+    close: async () => {},
+    send: async (message: (typeof sent)[number]) => {
+      sent.push(message);
+    },
+    set onmessage(handler: (message: unknown) => void) {
+      deliver = handler;
+    },
+  };
+  await server.instance.connect(transport as unknown as Parameters<typeof server.instance.connect>[0]);
+  deliver?.({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } },
+  });
+  await vi.waitFor(() => expect(sent.some((message) => message.id === 1)).toBe(true));
+  return { sent, deliver: (message: unknown) => deliver?.(message) };
+}
+
 describe("createKubeMcpServer", () => {
   afterEach(() => {
     vi.mocked(Main.Shell.getKubectlPath).mockReset();
     vi.mocked(Main.Shell.getEnvironment).mockReset();
+  });
+
+  it("has only the description of the app always loaded", async () => {
+    const client = { clusterId: "c1", ensureConnected: () => {} } as unknown as KubeClient;
+    const { sent, deliver } = await connect(
+      createKubeMcpServer(client, () => ({ extension: { name: "test", version: "1" } })),
+    );
+    deliver({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+    await vi.waitFor(() => expect(sent.some((message) => message.id === 2)).toBe(true));
+    const tools = sent.find((message) => message.id === 2)?.result?.tools ?? [];
+    expect(tools.length).toBeGreaterThan(1);
+    const loaded = tools.filter(
+      (tool) => (tool._meta as Record<string, unknown> | undefined)?.["anthropic/alwaysLoad"],
+    );
+    expect(loaded.map((tool) => tool.name)).toEqual(["freelens_app_info"]);
   });
 
   // The SDK's own MCP server, sent a request as Claude Code sends it: the
@@ -53,33 +96,14 @@ describe("createKubeMcpServer", () => {
     const client = { clusterId: "c1", ensureConnected: () => {} } as unknown as KubeClient;
     const server = createKubeMcpServer(
       client,
-      () => ({ name: "test", version: "1" }),
+      () => ({ extension: { name: "test", version: "1" } }),
       undefined,
       new ProcessRegistry(),
       preparations,
     );
 
-    const sent: { id?: number; result?: { content?: { text: string }[]; isError?: boolean } }[] = [];
-    let deliver: ((message: unknown) => void) | undefined;
-    const transport = {
-      start: async () => {},
-      close: async () => {},
-      send: async (message: (typeof sent)[number]) => {
-        sent.push(message);
-      },
-      set onmessage(handler: (message: unknown) => void) {
-        deliver = handler;
-      },
-    };
-    await server.instance.connect(transport as unknown as Parameters<typeof server.instance.connect>[0]);
-    deliver?.({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } },
-    });
-    await vi.waitFor(() => expect(sent.some((message) => message.id === 1)).toBe(true));
-    deliver?.({
+    const { sent, deliver } = await connect(server);
+    deliver({
       jsonrpc: "2.0",
       id: 2,
       method: "tools/call",
