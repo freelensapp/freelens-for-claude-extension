@@ -14,6 +14,18 @@ import { makeObservable, observable } from "mobx";
 /** Default number of log lines read when the model does not request an amount. */
 export const DEFAULT_POD_LOGS_TAIL_LINES = 1000;
 
+/** Default context size, in tokens, from which an idle conversation is compacted; the one of Claude Code. */
+export const DEFAULT_IDLE_COMPACTION_TOKENS = 200_000;
+
+/** The lowest such size. The system prompt and the tools take about 30k, which compaction cannot free. */
+export const MIN_IDLE_COMPACTION_TOKENS = 50_000;
+
+/** A usable threshold of idle compaction: a whole number, not below the lowest one; the default when it is no number. */
+export function normalizeIdleCompactionTokens(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_IDLE_COMPACTION_TOKENS;
+  return Math.max(MIN_IDLE_COMPACTION_TOKENS, Math.round(value));
+}
+
 export interface PreferencesStoreModel {
   /** Require a user approval before the agent reads pod logs. */
   podLogsRequireApproval: boolean;
@@ -33,6 +45,10 @@ export interface PreferencesStoreModel {
   subagentsEnabled: boolean;
   /** Offer the YOLO permission mode, which never asks for an approval, in the chat. */
   yoloModeEnabled: boolean;
+  /** Compact a long conversation left idle, shortly before its prompt cache expires. */
+  idleCompactionEnabled: boolean;
+  /** Context size, in tokens, from which an idle conversation is compacted. */
+  idleCompactionTokens: number;
   /** JSON array of { "title", "prompt" } rendered as quick-prompt chips above the input. */
   promptShortcuts: string;
 }
@@ -52,6 +68,8 @@ export interface PreferencesState {
   readonly mcpConfiguration: string;
   readonly subagentsEnabled: boolean;
   readonly yoloModeEnabled: boolean;
+  readonly idleCompactionEnabled: boolean;
+  readonly idleCompactionTokens: number;
   readonly promptShortcuts: string;
 }
 
@@ -68,6 +86,8 @@ const defaults: PreferencesStoreModel = {
   mcpConfiguration: DEFAULT_MCP_CONFIGURATION,
   subagentsEnabled: true,
   yoloModeEnabled: false,
+  idleCompactionEnabled: true,
+  idleCompactionTokens: DEFAULT_IDLE_COMPACTION_TOKENS,
   promptShortcuts: "[]",
 };
 
@@ -81,6 +101,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
   mcpConfiguration = defaults.mcpConfiguration;
   subagentsEnabled = defaults.subagentsEnabled;
   yoloModeEnabled = defaults.yoloModeEnabled;
+  idleCompactionEnabled = defaults.idleCompactionEnabled;
+  idleCompactionTokens = defaults.idleCompactionTokens;
   promptShortcuts = defaults.promptShortcuts;
 
   constructor() {
@@ -100,6 +122,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       mcpConfiguration: observable,
       subagentsEnabled: observable,
       yoloModeEnabled: observable,
+      idleCompactionEnabled: observable,
+      idleCompactionTokens: observable,
       promptShortcuts: observable,
     });
   }
@@ -114,6 +138,10 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
     this.mcpConfiguration = model.mcpConfiguration ?? defaults.mcpConfiguration;
     this.subagentsEnabled = model.subagentsEnabled ?? defaults.subagentsEnabled;
     this.yoloModeEnabled = model.yoloModeEnabled ?? defaults.yoloModeEnabled;
+    this.idleCompactionEnabled = model.idleCompactionEnabled ?? defaults.idleCompactionEnabled;
+    this.idleCompactionTokens = normalizeIdleCompactionTokens(
+      model.idleCompactionTokens ?? defaults.idleCompactionTokens,
+    );
     this.promptShortcuts = model.promptShortcuts ?? defaults.promptShortcuts;
   }
 
@@ -128,6 +156,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesSto
       mcpConfiguration: this.mcpConfiguration,
       subagentsEnabled: this.subagentsEnabled,
       yoloModeEnabled: this.yoloModeEnabled,
+      idleCompactionEnabled: this.idleCompactionEnabled,
+      idleCompactionTokens: this.idleCompactionTokens,
       promptShortcuts: this.promptShortcuts,
     };
   }

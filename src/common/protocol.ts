@@ -310,8 +310,8 @@ export interface SessionEventMap {
    * subscribers. Absent on Claude Code builds without the context API.
    */
   context: { percentage: number; totalTokens: number; maxTokens: number; model: string };
-  /** Native Claude Code conversation compaction. */
-  compaction: { trigger: "manual" | "auto"; preTokens: number };
+  /** Native Claude Code conversation compaction; `idle` is the one the extension starts while the user is away. */
+  compaction: { trigger: "manual" | "auto" | "idle"; preTokens: number };
   /** `canRetry` marks errors a Retry button can re-run (a user turn exists). */
   error: { message: string; kind: SessionErrorKind; canRetry?: boolean };
   /** A mutating tool is awaiting user approval. */

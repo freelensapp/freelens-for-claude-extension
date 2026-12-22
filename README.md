@@ -95,7 +95,15 @@ You can also build and pack the extension yourself — see
 - **Model** and **effort** badges next to the donut, showing what the next
   turn will use; clicking one opens its dialog.
 - Context compaction, automatic or on demand, with a notice in the
-  transcript when it happens.
+  transcript when it happens. A long conversation left idle for about an
+  hour is compacted too, shortly before its prompt cache expires, so that
+  the next message does not pay for the whole history again. This needs the
+  one-hour prompt cache, which Claude Code uses on a Claude subscription
+  within the included usage, or when `promptCacheTtl` or
+  `CLAUDE_CODE_PROMPT_CACHE_TTL` asks for it; for the chats, set the variable
+  in the `env` block of `~/.claude/settings.json`. The compaction itself uses
+  some tokens; turn it off, or change the size it starts from, in the
+  preferences.
 
 ### Ask Claude about an object
 
@@ -280,6 +288,8 @@ where noted, changes apply to the next new chat.
 | MCP JSON configuration                   | empty `mcpServers`                                                         | Claude-Desktop-style JSON, applied at the next new chat                 |
 | Enable analysis subagent                 | on                                                                         | Allow delegation to the read-only `cluster-analyzer` subagent           |
 | Offer the YOLO mode                      | off                                                                        | Add a permission mode that never asks, not even before a deletion       |
+| Compact idle conversations               | on                                                                         | Compact a long conversation left idle for about an hour; at once        |
+| Idle compaction threshold                | 200000                                                                     | Context size, in tokens, it starts from (at least 50000); at once       |
 | Prompt shortcuts                         | `[]`                                                                       | JSON array of `{ "title", "prompt" }` rendered as quick-prompt chips    |
 
 ## Security model

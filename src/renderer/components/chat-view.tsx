@@ -100,6 +100,12 @@ interface ChatState {
   slashCommands?: string[];
 }
 
+const COMPACTION_NOTICES: Record<SessionEventMap["compaction"]["trigger"], string> = {
+  manual: "Conversation compacted manually",
+  auto: "Conversation compacted automatically to save context",
+  idle: "Conversation compacted while idle, before its prompt cache expired",
+};
+
 const initialState: ChatState = {
   items: [],
   draft: "",
@@ -233,19 +239,7 @@ function reducer(state: ChatState, action: ChatAction): ChatState {
     case "context":
       return { ...state, context: action.data };
     case "compaction":
-      return {
-        ...state,
-        items: [
-          ...state.items,
-          {
-            kind: "notice",
-            text:
-              action.data.trigger === "manual"
-                ? "Conversation compacted manually"
-                : "Conversation compacted automatically to save context",
-          },
-        ],
-      };
+      return { ...state, items: [...state.items, { kind: "notice", text: COMPACTION_NOTICES[action.data.trigger] }] };
     case "local_command_output":
       return {
         ...state,

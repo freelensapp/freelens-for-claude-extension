@@ -36,6 +36,7 @@ import {
   unqualifyToolName,
 } from "../tools/mcp-server";
 import { buildContextResponse } from "./context";
+import { IdleCompactionTimer, isWorthCompacting } from "./idle-compaction";
 import { parseUserMcpConfig } from "./mcp-config";
 import { PermissionBroker, type ResolveResult } from "./permission-broker";
 import { isPersistedToolProgress, PreparationProgress } from "./preparation-progress";
@@ -242,6 +243,11 @@ class ClusterSession {
    * of falling back to no occupancy data until the next turn.
    */
   private lastContextEvent?: SessionEvent;
+  private readonly idleTimer = new IdleCompactionTimer(() => void this.compactIdle());
+  /** The idle compaction in progress, until its `result` arrives; `done` once Claude Code reported the summary. */
+  private idleCompaction?: { done: boolean };
+  /** The context size the last idle compaction left. */
+  private idleCompactedTo?: number;
   /** Reasoning deltas accumulated for the current turn, attached to the next assistant message. */
   private thinkingText = "";
 
@@ -343,6 +349,8 @@ class ClusterSession {
   setModel(model: string | undefined): void {
     this.selectedModel = model;
     this.store.writeModel(this.clusterId, model);
+    // Every model has a cache of its own.
+    this.idleTimer.cacheLost();
     if (this.queryHandle) {
       try {
         void this.queryHandle.setModel(model ?? this.userSettingsModel);
@@ -367,6 +375,8 @@ class ClusterSession {
   setEffort(effort: EffortLevel | undefined): void {
     this.selectedEffort = effort;
     this.store.writeEffort(this.clusterId, effort);
+    // On most models every effort level has a cache of its own too.
+    this.idleTimer.cacheLost();
     if (this.queryHandle) {
       try {
         void this.queryHandle.applyFlagSettings({ effortLevel: effort ?? null });
@@ -449,18 +459,48 @@ class ClusterSession {
 
   /** Ensure a live query exists and enqueue one user turn; emits no user_message. */
   private async pushUserTurn(text: string): Promise<void> {
+    this.idleTimer.cancel();
     this.setWorking(true);
     await this.ensureStarted();
     if (!this.queryHandle) {
       // start() failed (e.g. Claude Code missing); the error was already emitted.
       return;
     }
+    this.pushInput(text);
+  }
+
+  private pushInput(text: string): void {
     this.input.push({
       type: "user",
       message: { role: "user", content: text },
       parent_tool_use_id: null,
       session_id: this.clusterId,
     } as SDKUserMessage);
+  }
+
+  /**
+   * Compact the conversation the user left, when it is long enough. The turn
+   * is not the user's: it adds no message to the transcript, `retry` does not
+   * repeat it, and its failure goes to the log only, as the conversation then
+   * just stays as it was.
+   */
+  private async compactIdle(): Promise<void> {
+    const handle = this.queryHandle;
+    if (!handle || !this.preferences.idleCompactionEnabled) return;
+    try {
+      const { totalTokens, isAutoCompactEnabled } = await handle.getContextUsage();
+      // A turn, a new chat or a deactivation may have come meanwhile.
+      if (this.working || this.abort.signal.aborted) return;
+      // The user turned all automatic compaction off, with DISABLE_AUTO_COMPACT.
+      if (isAutoCompactEnabled === false) return;
+      if (!isWorthCompacting(totalTokens, this.preferences.idleCompactionTokens, this.idleCompactedTo)) return;
+    } catch (error) {
+      Common.logger.warn(`[for-claude] idle compaction skipped: ${error}`);
+      return;
+    }
+    this.idleCompaction = { done: false };
+    this.setWorking(true);
+    this.pushInput("/compact");
   }
 
   /**
@@ -722,11 +762,13 @@ class ClusterSession {
           sessionEvent("error", {
             message: error instanceof Error ? error.message : String(error),
             kind: "other",
-            canRetry: this.lastUserText != null,
+            canRetry: !this.idleCompaction && this.lastUserText != null,
           }),
         );
       }
     } finally {
+      this.idleTimer.cacheLost();
+      this.idleCompaction = undefined;
       this.turnStopped = false;
       this.broker.denyAllPending("the session ended");
       this.setWorking(false);
@@ -797,11 +839,13 @@ class ClusterSession {
           }
         } else if (system.subtype === "local_command_output") {
           // Printable output of a native slash command (e.g. `/compact`).
+          if (this.idleCompaction) break;
           this.emit(sessionEvent("local_command_output", { content: String(system.content ?? "") }));
         } else if (system.subtype === "compact_boundary") {
+          if (this.idleCompaction) this.idleCompaction.done = true;
           this.emit(
             sessionEvent("compaction", {
-              trigger: system.compact_metadata?.trigger ?? "auto",
+              trigger: this.idleCompaction ? "idle" : (system.compact_metadata?.trigger ?? "auto"),
               preTokens: system.compact_metadata?.pre_tokens ?? 0,
             }),
           );
@@ -837,7 +881,8 @@ class ClusterSession {
         break;
       }
       case "assistant": {
-        if (message.error) {
+        if (!message.parent_tool_use_id) this.idleTimer.requestAnswered(message.message?.usage?.cache_creation);
+        if (message.error && !this.idleCompaction) {
           this.emit(
             sessionEvent("error", {
               message: `Claude Code reported an error (${message.error}). If this is an authentication problem, run "claude" in a terminal to log in.`,
@@ -896,7 +941,11 @@ class ClusterSession {
       case "result": {
         const stopped = this.turnStopped;
         this.turnStopped = false;
-        if (message.subtype !== "success") {
+        const idleCompaction = this.idleCompaction;
+        this.idleCompaction = undefined;
+        if (idleCompaction && !stopped) {
+          if (!idleCompaction.done) Common.logger.warn(`[for-claude] idle compaction failed (${message.subtype})`);
+        } else if (message.subtype !== "success") {
           // A stopped turn ends as error_during_execution; the stop was the
           // user's decision, so it is not reported as a failure to retry.
           this.emit(
@@ -914,7 +963,11 @@ class ClusterSession {
         this.emit(sessionEvent("turn_complete", {}));
         // Refresh the donut occupancy off the critical path (control request,
         // no token cost); a failure just leaves the previous value in place.
-        void this.refreshContext();
+        void this.refreshContext().then((totalTokens) => {
+          if (idleCompaction?.done) this.idleCompactedTo = totalTokens;
+        });
+        // After an idle compaction there is nothing more to compact until the next turn.
+        if (!idleCompaction) this.idleTimer.schedule();
         break;
       }
       default:
@@ -1013,14 +1066,15 @@ class ClusterSession {
   /**
    * Refresh the cached donut occupancy from the SDK and push it to subscribers.
    * Best-effort: any failure (older Claude Code, in-flight control channel)
-   * leaves the previous value untouched and emits nothing.
+   * leaves the previous value untouched and emits nothing. Resolves with the
+   * tokens in use, `undefined` after a failure.
    */
-  private async refreshContext(): Promise<void> {
+  private async refreshContext(): Promise<number | undefined> {
     const handle = this.queryHandle;
-    if (!handle || typeof handle.getContextUsage !== "function") return;
+    if (!handle || typeof handle.getContextUsage !== "function") return undefined;
     try {
       const context = buildContextResponse(await handle.getContextUsage());
-      if (context.error || context.maxTokens <= 0) return;
+      if (context.error || context.maxTokens <= 0) return undefined;
       this.lastContextEvent = sessionEvent("context", {
         percentage: context.percentage,
         totalTokens: context.totalTokens,
@@ -1028,8 +1082,10 @@ class ClusterSession {
         model: context.model,
       });
       this.emit(this.lastContextEvent);
+      return context.totalTokens;
     } catch {
       // Best-effort; keep the last known occupancy.
+      return undefined;
     }
   }
 
@@ -1062,6 +1118,7 @@ class ClusterSession {
    * removed instead (a new chat starts clean).
    */
   async dispose(persistTranscript: boolean): Promise<void> {
+    this.idleTimer.cancel();
     if (this.writeTimer) {
       clearTimeout(this.writeTimer);
       this.writeTimer = undefined;
