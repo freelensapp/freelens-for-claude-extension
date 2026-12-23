@@ -3,7 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
-import { joinNames } from "../tools/app-info";
+import { joinNames } from "@freelensapp/agent-tools";
 
 import type { NamespaceView } from "../../common/protocol";
 

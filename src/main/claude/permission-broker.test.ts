@@ -199,6 +199,43 @@ describe("PermissionBroker", () => {
     expect((await decision).behavior).toBe("deny");
   });
 
+  it.each([
+    ["freelens_helm", ["uninstall", "web"], "RUN HELM"],
+    ["freelens_kubectl", ["delete", "pod", "web"], "RUN KUBECTL"],
+  ])("%s is denied in plan mode and prompts in manual mode", async (tool, args, title) => {
+    const { broker, events } = makeBroker();
+    broker.setMode("plan");
+    expect((await broker.decideMutating(tool, { args })).behavior).toBe("deny");
+    expect(events.some((e) => e.type === "permission_request")).toBe(false);
+
+    broker.setMode("manual");
+    const decision = broker.decideMutating(tool, { args });
+    await Promise.resolve();
+    const request = events.find((e) => e.type === "permission_request") as Extract<
+      SessionEvent,
+      { type: "permission_request" }
+    >;
+    expect(request.data.actionTitle).toBe(title);
+    broker.resolve(request.data.requestId, "allow");
+    expect(await decision).toEqual({ behavior: "allow" });
+  });
+
+  it.each([
+    ["freelens_helm", ["upgrade", "web", "repo/chart"], true],
+    ["freelens_helm", ["upgrade", "web", "./chart"], false],
+    ["freelens_kubectl", ["scale", "deployment/web", "--replicas=2"], true],
+    ["freelens_kubectl", ["apply", "-f", "web.yaml"], false],
+  ])("auto mode runs %s %j unasked: %s", async (tool, args, unasked) => {
+    const { broker, events } = makeBroker();
+    broker.setMode("auto");
+    const decision = broker.decideMutating(tool, { args });
+    await Promise.resolve();
+    const resolved = events.some((e) => e.type === "permission_resolved");
+    expect(resolved).toBe(unasked);
+    broker.resolve("req-1", "deny");
+    expect((await decision).behavior).toBe(unasked ? "allow" : "deny");
+  });
+
   const mcpTool = "mcp__github__search_issues";
   const mcpInput = { query: "is:open" };
 

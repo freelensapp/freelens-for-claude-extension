@@ -119,7 +119,8 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   tool: (name: string, _description: string, _schema: unknown, handler: unknown) => ({ name, handler }),
 }));
 
-vi.mock("../tools/kube-client", () => ({
+vi.mock("@freelensapp/agent-tools", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@freelensapp/agent-tools")>()),
   getKubeClient: (clusterId: string) => ({
     clusterId,
     clusterName: "test-cluster",
@@ -1203,6 +1204,26 @@ describe("tool result outcome", () => {
     expect(modes.at(-1)).toBe("yolo");
     preferences.yoloModeEnabled = false;
     expect(modes.at(-1)).toBe("manual");
+  });
+
+  it.each([
+    ["one Secret", "freelens_resources", { apiVersion: "v1", kind: "Secret", namespace: "d", name: "db" }, true],
+    ["a list of Secrets", "freelens_resources", { apiVersion: "v1", kind: "Secret" }, false],
+    ["a Pod", "freelens_resources", { apiVersion: "v1", kind: "Pod", namespace: "d", name: "web" }, false],
+    ["a Secret with kubectl", "freelens_kubectl", { args: ["get", "secret", "db", "-o", "yaml"] }, true],
+    ["a deletion", "freelens_delete_pod", { namespace: "d", name: "web", mode: "evict" }, true],
+    ["a patch", "freelens_patch_resource", { apiVersion: "v1", kind: "Pod", name: "web", patch: {} }, true],
+  ])("asks in manual mode for %s: %s", async (what, tool, input, asks) => {
+    const session = await startSession(`secret ${what}`);
+    const { allowedTools, canUseTool } = sdk.queries.at(-1)?.options ?? {};
+    // Claude Code runs an allowed tool by itself, so it would not ask about it.
+    if (asks) expect(allowedTools).not.toContain(`mcp__freelens-kube__${tool}`);
+    const decision = canUseTool(`mcp__freelens-kube__${tool}`, input, { signal: new AbortController().signal });
+    await flush();
+    const request = session.events.find((event) => event.type === "permission_request");
+    expect(request !== undefined).toBe(asks);
+    if (request?.type === "permission_request") session.manager.resolvePermission(request.data.requestId, "deny");
+    await expect(decision).resolves.toMatchObject({ behavior: asks ? "deny" : "allow" });
   });
 
   it("runs a kubectl read, but not a kubectl change, in Plan mode", async () => {

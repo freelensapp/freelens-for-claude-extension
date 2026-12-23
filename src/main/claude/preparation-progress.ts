@@ -5,10 +5,10 @@
 
 import { sessionEvent } from "../../common/protocol";
 
+import type { PreparationReport, PreparationReports } from "@freelensapp/agent-tools";
 import type { Main } from "@freelensapp/extensions";
 
 import type { SessionEvent, SessionEventMap } from "../../common/protocol";
-import type { PreparationReport, PreparationReports } from "../tools/cli-exec";
 
 // Turns the host's reports on the preparation of a tool call's kubectl into
 // `tool_progress` events of the session, tied to the call's `tool_use` id. The

@@ -19,8 +19,10 @@ describe("approvalGuard", () => {
         "mcp__my_server_x",
       ]),
     );
+    // One tool reads a Secret and everything else, so `canUseTool` tells them apart.
+    expect(permissions?.ask).toContain("mcp__freelens-kube__freelens_resources");
     // The other reads are allowed without a question.
-    expect(permissions?.ask).not.toContain("mcp__freelens-kube__freelens_resources");
+    expect(permissions?.ask).not.toContain("mcp__freelens-kube__freelens_warning_events");
     expect(permissions?.disableBypassPermissionsMode).toBe("disable");
   });
 });

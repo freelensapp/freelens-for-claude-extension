@@ -4,52 +4,61 @@
  */
 
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
-import { DEFAULT_POD_LOGS_TAIL_LINES } from "../../common/preferences-store";
+import {
+  type AppContext,
+  appInfoSchema,
+  type CreateResourceInput,
+  clusterVersionSchema,
+  createResourceSchema,
+  DEFAULT_POD_LOGS_TAIL_LINES,
+  type DeletePodInput,
+  type DeleteResourceInput,
+  deletePodSchema,
+  deleteResourceSchema,
+  type HelmInput,
+  helmSchema,
+  isKnownToolName as isKnownShortName,
+  isMutatingToolName as isMutatingShortName,
+  type KubeClient,
+  type KubectlInput,
+  kubectlSchema,
+  MUTATING_TOOL_NAMES,
+  type PatchResourceInput,
+  type PodLogsInput,
+  type PreparationReports,
+  ProcessRegistry,
+  patchResourceSchema,
+  podLogsSchema,
+  READ_ONLY_TOOL_NAMES,
+  type ResourcesInput,
+  type RolloutRestartInput,
+  resourcesSchema,
+  rolloutRestartSchema,
+  runAppInfo,
+  runClusterVersion,
+  runCreateResource,
+  runDeletePod,
+  runDeleteResource,
+  runHelm,
+  runKubectl,
+  runPatchResource,
+  runPodLogs,
+  runResources,
+  runRolloutRestart,
+  runUpdateResource,
+  runWarningEvents,
+  TOOL_DESCRIPTIONS,
+  type UpdateResourceInput,
+  updateResourceSchema,
+  type WarningEventsInput,
+  warningEventsSchema,
+} from "@freelensapp/agent-tools";
 import { RESERVED_MCP_SERVER_NAME } from "../../common/protocol";
-import { appInfoSchema, runAppInfo } from "./app-info";
-import { ProcessRegistry } from "./cli-exec";
-import { clusterVersionSchema, runClusterVersion } from "./cluster-version";
-import { type CreateResourceInput, createResourceSchema, runCreateResource } from "./create-resource";
-import { type DeletePodInput, deletePodSchema, runDeletePod } from "./delete-pod";
-import { type DeleteResourceInput, deleteResourceSchema, runDeleteResource } from "./delete-resource";
-import { type HelmInput, helmSchema, runHelm } from "./helm";
-import { type KubectlInput, kubectlSchema, runKubectl } from "./kubectl";
-import { type PatchResourceInput, patchResourceSchema, runPatchResource } from "./patch-resource";
-import { type PodLogsInput, podLogsSchema, runPodLogs } from "./pod-logs";
-import { type ResourcesInput, resourcesSchema, runResources } from "./resources";
-import { type RolloutRestartInput, rolloutRestartSchema, runRolloutRestart } from "./rollout-restart";
-import { runUpdateResource, type UpdateResourceInput, updateResourceSchema } from "./update-resource";
-import { runWarningEvents, type WarningEventsInput, warningEventsSchema } from "./warning-events";
 
 import type { McpSdkServerConfigWithInstance, SdkMcpToolDefinition } from "@anthropic-ai/claude-agent-sdk";
 
-import type { AppContext } from "./app-info";
-import type { PreparationReports } from "./cli-exec";
-import type { KubeClient } from "./kube-client";
-
 /** MCP server name; combined with tool names to form `mcp__<server>__<tool>`. */
 export const MCP_SERVER_NAME = RESERVED_MCP_SERVER_NAME;
-
-/** Read-only tools: auto-allowed, listed in the SDK `allowedTools` option. */
-export const READ_ONLY_TOOL_NAMES = [
-  "freelens_resources",
-  "freelens_pod_logs",
-  "freelens_warning_events",
-  "freelens_cluster_version",
-  "freelens_app_info",
-] as const;
-
-/** Mutating tools: routed through `canUseTool` for approval. */
-export const MUTATING_TOOL_NAMES = [
-  "freelens_create_resource",
-  "freelens_update_resource",
-  "freelens_patch_resource",
-  "freelens_delete_resource",
-  "freelens_delete_pod",
-  "freelens_rollout_restart",
-  "freelens_kubectl",
-  "freelens_helm",
-] as const;
 
 /** Qualify a short tool name to its `mcp__<server>__<tool>` form. */
 export function qualifyToolName(name: string): string {
@@ -70,52 +79,13 @@ export const MUTATING_QUALIFIED_TOOL_NAMES = MUTATING_TOOL_NAMES.map(qualifyTool
 
 /** Whether a fully-qualified or short tool name is one of ours. */
 export function isKnownToolName(name: string): boolean {
-  const short = unqualifyToolName(name);
-  return (
-    (READ_ONLY_TOOL_NAMES as readonly string[]).includes(short) ||
-    (MUTATING_TOOL_NAMES as readonly string[]).includes(short)
-  );
+  return isKnownShortName(unqualifyToolName(name));
 }
 
 /** Whether a fully-qualified or short tool name is a mutating tool. */
 export function isMutatingToolName(name: string): boolean {
-  return (MUTATING_TOOL_NAMES as readonly string[]).includes(unqualifyToolName(name));
+  return isMutatingShortName(unqualifyToolName(name));
 }
-
-/**
- * The tool descriptions registered with the SDK, keyed by short tool name.
- * Single source of truth so the Available Tools panel cannot drift from the
- * registrations below.
- */
-const TOOL_DESCRIPTIONS: Record<string, string> = {
-  freelens_resources:
-    "List or get Kubernetes resources of any kind (built-in or CRD). Returns YAML with managedFields stripped.",
-  freelens_pod_logs: "Fetch a snapshot of a pod's logs, optionally filtered by a regex.",
-  freelens_warning_events: "List Warning-type events across the cluster or a namespace, most recent first.",
-  freelens_cluster_version: "Report the Kubernetes API server version (gitVersion, major/minor, platform, buildDate).",
-  freelens_app_info:
-    "Describe the Freelens application this chat runs in: its version, the operating system, the names of the " +
-    "enabled extensions, how it lists this cluster, and the namespaces the user has selected in its namespace filter. " +
-    "Use it for a question about Freelens or its extensions, for a bug report, and when the user refers to what they " +
-    "are looking at or to the selected namespaces.",
-  freelens_create_resource: "Create a Kubernetes resource from a full manifest. Requires user approval.",
-  freelens_update_resource: "Replace a Kubernetes resource with a full manifest. Requires user approval.",
-  freelens_patch_resource:
-    'Patch a Kubernetes resource (JSON merge patch), or a subresource like "scale" with a strategic-merge ' +
-    "patch to scale a workload via { spec: { replicas: N } }. Requires user approval.",
-  freelens_delete_resource:
-    "Delete a Kubernetes resource (normal, force, or finalizer-clearing). Requires user approval.",
-  freelens_delete_pod:
-    "Evict or delete a pod (evict, force_delete, or delete_with_finalizers). Requires user approval.",
-  freelens_rollout_restart:
-    "Trigger a rolling restart of a Deployment, DaemonSet, or StatefulSet. Requires user approval.",
-  freelens_kubectl:
-    "Run kubectl against this cluster (argv array, no shell) as a fallback for actions the dedicated freelens_ " +
-    "tools do not cover. Prefer the dedicated tools; anything but a plain read requires user approval.",
-  freelens_helm:
-    "Run helm against this cluster (argv array, no shell) as a fallback for actions the dedicated freelens_ " +
-    "tools do not cover. Prefer the dedicated tools; anything but a plain read requires user approval.",
-};
 
 function textResult(text: string) {
   return { content: [{ type: "text" as const, text }] };

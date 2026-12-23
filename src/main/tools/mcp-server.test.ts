@@ -3,13 +3,10 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
+import { type KubeClient, type PreparationReports, ProcessRegistry } from "@freelensapp/agent-tools";
 import { Main } from "@freelensapp/extensions";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProcessRegistry } from "./cli-exec";
 import { createKubeMcpServer, toolUseIdOf } from "./mcp-server";
-
-import type { PreparationReports } from "./cli-exec";
-import type { KubeClient } from "./kube-client";
 
 describe("toolUseIdOf", () => {
   it("takes the tool_use id from the claudecode/toolUseId key of _meta", () => {

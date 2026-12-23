@@ -32,6 +32,8 @@ export function chatMode(claudeMode: string): PermissionMode | undefined {
 }
 
 const POD_LOGS_TOOL = qualifyToolName("freelens_pod_logs");
+/** Reads one Secret with its values too, so the call has to reach `canUseTool`. */
+const RESOURCES_TOOL = qualifyToolName("freelens_resources");
 
 /**
  * Settings that keep every gated call going through `canUseTool`, and so the
@@ -46,6 +48,7 @@ export function approvalGuard(externalServers: string[]): Pick<Settings, "permis
       ask: [
         ...MUTATING_QUALIFIED_TOOL_NAMES,
         POD_LOGS_TOOL,
+        RESOURCES_TOOL,
         // The rule matches the name as Claude Code writes it in the names of the tools.
         ...externalServers.map((name) => `mcp__${name.replace(/[^a-zA-Z0-9_-]/g, "_")}`),
       ],

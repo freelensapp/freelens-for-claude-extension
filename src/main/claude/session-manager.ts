@@ -8,6 +8,19 @@ import { readFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
+import {
+  type AppContext,
+  type ApprovalTarget,
+  disposeKubeClient,
+  type ExtensionInfo,
+  getKubeClient,
+  isReadOnlyCliCall,
+  isSensitiveRead,
+  type KubeClient,
+  ProcessRegistry,
+  stripManagedFields,
+  toYaml,
+} from "@freelensapp/agent-tools";
 import { Common } from "@freelensapp/extensions";
 import { reaction } from "mobx";
 import { buildPromptAppend } from "../../common/base-prompt";
@@ -32,10 +45,6 @@ import {
   sessionEvent,
   type ToolOutcome,
 } from "../../common/protocol";
-import { ProcessRegistry } from "../tools/cli-exec";
-import { isReadOnlyCliCall } from "../tools/cli-read-only";
-import { disposeKubeClient, getKubeClient, type KubeClient } from "../tools/kube-client";
-import { stripManagedFields, toYaml } from "../tools/kube-format";
 import {
   ALLOWED_TOOL_NAMES,
   createKubeMcpServer,
@@ -78,8 +87,6 @@ import type {
 
 import type { PreferencesState } from "../../common/preferences-store";
 import type { ChatSessionState } from "../../common/session-store";
-import type { AppContext, ExtensionInfo } from "../tools/app-info";
-import type { ApprovalTarget } from "../tools/approval";
 
 /** The read tool that may be gated behind an approval preference. */
 const POD_LOGS_TOOL = "freelens_pod_logs";
@@ -146,8 +153,10 @@ const PERSISTED_EVENTS = new Set<SessionEvent["type"]>([
   "local_command_output",
 ]);
 
-/** Read-only tools that the SDK may run without hitting `canUseTool`; pod logs are gated separately. */
-const AUTO_ALLOWED_TOOL_NAMES = ALLOWED_TOOL_NAMES.filter((name) => unqualifyToolName(name) !== POD_LOGS_TOOL);
+/** Read-only tools that the SDK may run without hitting `canUseTool`; the logs of a pod and a read of a Secret are gated. */
+const AUTO_ALLOWED_TOOL_NAMES = ALLOWED_TOOL_NAMES.filter(
+  (name) => ![POD_LOGS_TOOL, "freelens_resources"].includes(unqualifyToolName(name)),
+);
 
 /** How long a new chat waits for Claude Code to clear the conversation before it starts another session instead. */
 export const CLEAR_TIMEOUT_MS = 10_000;
@@ -913,6 +922,14 @@ class ClusterSession {
       if (!this.preferences.podLogsRequireApproval) {
         return { behavior: "allow", updatedInput: input };
       }
+      const decision = await this.broker.decideReadWithConsent(shortName, input, extra.signal);
+      return decision.behavior === "allow"
+        ? { behavior: "allow", updatedInput: input }
+        : { behavior: "deny", message: decision.message ?? "The user denied the action." };
+    }
+
+    // The values of a Secret go to the provider of the model, so the user decides.
+    if (isSensitiveRead(shortName, input)) {
       const decision = await this.broker.decideReadWithConsent(shortName, input, extra.signal);
       return decision.behavior === "allow"
         ? { behavior: "allow", updatedInput: input }

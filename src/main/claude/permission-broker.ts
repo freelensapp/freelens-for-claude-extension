@@ -3,6 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
+import { type ApprovalTarget, describeApproval, isDestructiveCall, isEditCall, toYaml } from "@freelensapp/agent-tools";
 import { createTwoFilesPatch } from "diff";
 import {
   EXIT_PLAN_MODE_TOOL,
@@ -12,9 +13,6 @@ import {
   type SessionEventMap,
   sessionEvent,
 } from "../../common/protocol";
-import { type ApprovalTarget, describeApproval } from "../tools/approval";
-import { isDestructiveCall, isEditCall } from "../tools/destructive";
-import { toYaml } from "../tools/kube-format";
 
 /** Result of a `resolve` attempt, mapped to an HTTP status by the bridge. */
 export type ResolveResult = "ok" | "not_found" | "already_resolved";
@@ -41,6 +39,18 @@ const PLAN_DENIAL_MESSAGE =
 /** A mutating tool call parked while it awaits user approval. */
 interface PendingPermission {
   resolve: (behavior: PermissionBehavior) => void;
+}
+
+/**
+ * The title of a call that is not one of the tools of `@freelensapp/agent-tools`:
+ * the plan of Claude Code, or a tool of an MCP server the user configured,
+ * `mcp__<server>__<tool>`.
+ */
+function titleOf(toolName: string): string | undefined {
+  if (toolName === EXIT_PLAN_MODE_TOOL) return "APPROVE PLAN";
+  if (!toolName.startsWith("mcp__")) return undefined;
+  const [server, ...tool] = toolName.slice("mcp__".length).split("__");
+  return `USE MCP TOOL: ${server} / ${tool.join("__")}`;
 }
 
 /**
@@ -144,18 +154,16 @@ export class PermissionBroker {
   ): Promise<PermissionDecision> {
     const descriptor = describeApproval(shortName, input);
     const requestId = this.newId();
-    const proposedYaml = this.safeYaml(descriptor.proposedValue);
+    // The plan is the message before the call, so the card has nothing to show.
+    const proposedYaml =
+      shortName === EXIT_PLAN_MODE_TOOL ? this.safeYaml("") : this.safeYaml(descriptor.proposedValue);
     const currentYaml = descriptor.target ? await this.captureBackup(descriptor.target) : undefined;
     const diff =
       descriptor.wantsDiff && currentYaml != null
         ? createTwoFilesPatch("current", "proposed", currentYaml, proposedYaml, "", "")
         : undefined;
 
-    // The wire protocol carries a single title line, so fold any subtitle
-    // (e.g. an external MCP tool's `<server> / <tool>`) into the action title.
-    const actionTitle = descriptor.subtitle
-      ? `${descriptor.actionTitle}: ${descriptor.subtitle}`
-      : descriptor.actionTitle;
+    const actionTitle = titleOf(shortName) ?? descriptor.actionTitle;
 
     this.emit(
       sessionEvent("permission_request", {

@@ -26,6 +26,8 @@ export default defineConfig({
     // import "vitest".
     include: ["src/**/*.test.{ts,tsx}"],
     passWithNoTests: true,
+    // Vitest loads a package from node_modules as it is, and the alias below would not reach the library.
+    server: { deps: { inline: ["@freelensapp/agent-tools"] } },
     alias: {
       // The host provides `@freelensapp/extensions` on
       // `globalThis.FreelensExtensionApi`, and the package is a shim that reads

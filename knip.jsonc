@@ -60,6 +60,7 @@
     // bundled into dist/. The host installs no dependencies of an extension,
     // so they are devDependencies, which the --production --strict pass
     // reports as unlisted
+    "@freelensapp/agent-tools",
     "@anthropic-ai/claude-agent-sdk",
     "diff",
     "react-markdown",
