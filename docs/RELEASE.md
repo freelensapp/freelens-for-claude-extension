@@ -13,8 +13,7 @@ The release chain is three workflows that hand off to one another.
    choosing the `bump` input from its list:
    - `patch`, `minor` or `major` for a real release, as `2.1.0` after
      `2.1.0-0`, or `manual` with an exact `X.Y.Z` in the `version` input;
-   - the default `prerelease` for a development pack (this is what runs
-     automatically after each published release to reopen the dev cycle);
+   - the default `prerelease` for a development pack;
      `prepatch`, `preminor` and `premajor` start the first pre-release of
      the next version.
 
@@ -41,9 +40,9 @@ The release chain is three workflows that hand off to one another.
    - creates the GitHub release with the `.tgz`, the SBOMs and their
      checksums.
 
-4. **Dev cycle reopens.** After the GitHub release is published, the
-   version workflow auto-runs once more with `prerelease` to bump into the
-   next development version.
+4. **Reopen the dev cycle.** After the GitHub release is published, run the
+   version workflow again with `prepatch`, or `preminor`, to bump into the
+   next development version, `X.Y.Z-0`, which is not tagged.
 
 The integration-tests workflow (`integration-tests.yaml`) builds the
 extension, starts Freelens dev from `freelensapp/freelens` at the ref in its
