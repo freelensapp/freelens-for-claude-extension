@@ -23,9 +23,10 @@ The release chain is three workflows that hand off to one another.
 
 2. **Merge the version PR.** Review the `Automated npm version vX.Y.Z` PR
    and merge it. On merge, the **tag** workflow (`tag.yaml`) creates the
-   `vX.Y.Z` tag from `main` — only for stable `X.Y.Z` versions; prerelease
-   versions never tag. (Commenting `/tag` on the closed PR's issue triggers
-   the same tagging.)
+   `vX.Y.Z` tag from `main`, for every version but the first pre-release
+   `X.Y.Z-0`, which only opens the next version; a later pre-release is
+   published under the `next` dist-tag. (Commenting `/tag` on the closed
+   PR's issue triggers the same tagging.)
 
 3. **Publish on tag push.** The `vX.Y.Z` tag push triggers the **release**
    workflow (`release.yaml`), which:

@@ -961,16 +961,16 @@ is an entry: Trunk runs SVGO, and no dependency turns the plugin on.
 
 The other workflows automate releases, maintenance and the CI agent:
 
-| Workflow             | Does                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------ |
-| `npm-version.yaml`   | bumps the version in a pull request, on demand (`docs/RELEASE.md`)                   |
-| `tag.yaml`           | tags `vX.Y.Z` when the version pull request of a stable version is merged            |
-| `release.yaml`       | on a `v*` tag: builds, packs, publishes to npm and creates the GitHub release        |
-| `biome-migrate.yaml` | runs `biome migrate` on the Renovate branch of a Biome update and commits the result |
-| `trunk-upgrade.yaml` | upgrades the Trunk plugins and linters in a pull request                             |
-| `npm-dedupe.yaml`    | `pnpm dedupe` in a pull request                                                      |
-| `claude.yaml`        | the CI agent, started by a mention in an issue or pull request (see below)           |
-| `claude-task.yaml`   | the CI agent on a task given when the workflow is started by hand                    |
+| Workflow             | Does                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `npm-version.yaml`   | bumps the version in a pull request, on demand (`docs/RELEASE.md`)                       |
+| `tag.yaml`           | tags the version when its pull request is merged, except the first pre-release `X.Y.Z-0` |
+| `release.yaml`       | on a `v*` tag: builds, packs, publishes to npm and creates the GitHub release            |
+| `biome-migrate.yaml` | runs `biome migrate` on the Renovate branch of a Biome update and commits the result     |
+| `trunk-upgrade.yaml` | upgrades the Trunk plugins and linters in a pull request                                 |
+| `npm-dedupe.yaml`    | `pnpm dedupe` in a pull request                                                          |
+| `claude.yaml`        | the CI agent, started by a mention in an issue or pull request (see below)               |
+| `claude-task.yaml`   | the CI agent on a task given when the workflow is started by hand                        |
 
 The type check has a workflow of its own, on pull requests and on pushes to
 `main`, as in Freelens. It runs every program, tests, tooling and environment
