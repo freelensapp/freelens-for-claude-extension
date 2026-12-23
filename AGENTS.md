@@ -223,7 +223,6 @@ environment-tests/          # probes that prove each program has only its runtim
 test/freelens-extensions.ts # runtime stub of @freelensapp/extensions for the unit tests ("Tests and tooling")
 integration/__tests__/      # integration tests, run against Freelens dev over CDP, and their shared module
 integration/fixtures/       # test objects of the integration tests: a namespace, a Deployment and a Service
-docs/RELEASE.md             # how a release is cut
 ```
 
 Build output goes to `dist/`: `main.js`, `renderer.js` and `renderer.css`,
@@ -963,7 +962,7 @@ The other workflows automate releases, maintenance and the CI agent:
 
 | Workflow             | Does                                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------------- |
-| `npm-version.yaml`   | bumps the version in a pull request, on demand (`docs/RELEASE.md`)                       |
+| `npm-version.yaml`   | bumps the version in a pull request, on demand                                           |
 | `tag.yaml`           | tags the version when its pull request is merged, except the first pre-release `X.Y.Z-0` |
 | `release.yaml`       | on a `v*` tag: builds, packs, publishes to npm and creates the GitHub release            |
 | `biome-migrate.yaml` | runs `biome migrate` on the Renovate branch of a Biome update and commits the result     |
@@ -971,6 +970,25 @@ The other workflows automate releases, maintenance and the CI agent:
 | `npm-dedupe.yaml`    | `pnpm dedupe` in a pull request                                                          |
 | `claude.yaml`        | the CI agent, started by a mention in an issue or pull request (see below)               |
 | `claude-task.yaml`   | the CI agent on a task given when the workflow is started by hand                        |
+
+A release, from the README and the release notes to npm and the entry in the
+marketplace, follows the skill "New release for extension" of freelensapp/freelens,
+in discussion [#3482](https://github.com/freelensapp/freelens/discussions/3482);
+`npm-version.yaml`, `tag.yaml` and `release.yaml` automate its steps.
+
+A stable `X.Y.Z` release of this extension also needs:
+
+- `pnpm type:check`, `pnpm lint:check`, `pnpm test:unit`, `pnpm build` and
+  `pnpm knip:check` passing on `main`, and the type check and integration
+  tests workflows green there.
+- A manual smoke test in Freelens 2.2.0 or newer, the floor of
+  `engines.freelens`, with the packed `.tgz` installed. The integration tests
+  install the checkout in place and never the package. The onboarding panel
+  appears when Claude Code is absent, a read-only question is answered from
+  tool calls, one approved mutation succeeds, one denied mutation is refused,
+  and after a restart of Freelens the transcript resumes.
+- The claims of `README.md` still true: the Freelens version floor and the
+  list of features and tools match the shipped code.
 
 The type check has a workflow of its own, on pull requests and on pushes to
 `main`, as in Freelens. It runs every program, tests, tooling and environment
