@@ -447,6 +447,7 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
   const [state, dispatch] = useReducer(reducer, initialState);
   const [input, setInput] = useState("");
   const [epoch, setEpoch] = useState(0);
+  const [clearing, setClearing] = useState(false);
   const [menuIndex, setMenuIndex] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
@@ -463,8 +464,10 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
   const [atBottom, setAtBottom] = useState(true);
   const atBottomRef = useRef(atBottom);
   atBottomRef.current = atBottom;
-  const workingRef = useRef(state.working);
-  workingRef.current = state.working;
+  // A message sent while the old session closes can still reach it, and is lost with it without an error.
+  const busy = state.working || clearing;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
 
   const slashCommands = [
     ...new Set([...(state.slashCommands ?? []).map((name) => name.replace(/^\//, "")), ...REMOTE_COMMANDS]),
@@ -499,7 +502,7 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
 
   const sendText = async (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || workingRef.current) return;
+    if (!trimmed || busyRef.current) return;
     await postMessage(trimmed);
   };
 
@@ -594,7 +597,7 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
     const stopWaiting = reaction(
       () => pendingPrompt.isSet,
       (isSet) => {
-        if (isSet && statusKnown) takePrompt(workingRef.current);
+        if (isSet && statusKnown) takePrompt(busyRef.current);
       },
     );
     return () => {
@@ -652,17 +655,28 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
   }, [input]);
 
   const newChat = async () => {
-    await client.disposeSession(clusterId);
+    if (clearing) return;
+    // At once: the session can take a while to close, and what the user types meanwhile is for the new chat.
     setInput("");
-    setEpoch((value) => value + 1);
+    setClearing(true);
+    try {
+      await client.disposeSession(clusterId);
+      setEpoch((value) => value + 1);
+    } catch (error) {
+      dispatch({
+        type: "error",
+        data: { message: `Failed to clear the conversation: ${String(error)}`, kind: "other" },
+      });
+    } finally {
+      setClearing(false);
+    }
   };
 
   const send = async () => {
     const text = input.trim();
-    if (!text || state.working) return;
+    if (!text || busy) return;
     // `/clear` resets the transcript and session id together via New chat.
     if (text === "/clear") {
-      setInput("");
       await newChat();
       return;
     }
@@ -872,7 +886,7 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
                         Run <code>claude</code> in a terminal to log in, then start a new chat.
                       </div>
                     ) : null}
-                    {item.canRetry && index === lastIndex && !state.working ? (
+                    {item.canRetry && index === lastIndex && !busy ? (
                       <button type="button" className={styles.retryButton} onClick={retry}>
                         Retry
                       </button>
@@ -963,7 +977,7 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
           <div className={styles.composerLeft}>
             <CommandMenu
               commands={slashCommands}
-              compactDisabled={state.working || !state.usage}
+              compactDisabled={busy || !state.usage}
               onCommand={(name) => {
                 completeCommand(name);
                 textareaRef.current?.focus();
@@ -1033,7 +1047,7 @@ export const ChatView = observer(function ChatView({ clusterId, client }: ChatVi
               type="button"
               className={styles.sendButton}
               onClick={() => (state.working ? stop() : void send())}
-              disabled={!state.working && input.trim().length === 0}
+              disabled={clearing || (!state.working && input.trim().length === 0)}
               aria-label={state.working ? "Stop" : "Send"}
             >
               <Icon material={state.working ? "stop" : "send"} small />
