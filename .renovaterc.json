@@ -53,8 +53,8 @@
       "minimumReleaseAge": "25 hours"
     },
     {
-      "description": "No delay for @freelensapp/extensions and Claude Agent SDK, which pnpm-workspace.yaml excludes from minimumReleaseAge.",
-      "matchPackageNames": ["@freelensapp/extensions", "@anthropic-ai/claude-agent-sdk"],
+      "description": "No delay for @freelensapp/extensions, @freelensapp/agent-tools and Claude Agent SDK, which pnpm-workspace.yaml excludes from minimumReleaseAge.",
+      "matchPackageNames": ["@freelensapp/extensions", "@freelensapp/agent-tools", "@anthropic-ai/claude-agent-sdk"],
       "minimumReleaseAge": "0 days"
     },
     {

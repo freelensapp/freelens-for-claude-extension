@@ -39,6 +39,9 @@ Freelens does not have must be excluded there, or its lookup fails on the
 Dependency Dashboard. The bundled libraries that are not in the catalog
 (`@anthropic-ai/claude-agent-sdk`, `diff`, `react-markdown`, `remark-gfm`,
 `yaml`) are excluded and updated from the npm registry as usual.
+`@freelensapp/agent-tools`, the Kubernetes tools, comes from the npm registry
+too, in the group PR of Freelens, as all of `@freelensapp/*`. It has a caret
+range, which below 1.0.0 admits patches only: a minor version may change its API.
 pnpm follows the pnpm of Freelens's `mise.toml`, both in `mise.toml` and in
 `packageManager`, which must stay equal. The workflows install pnpm with mise,
 not with Corepack, which Node no longer bundles from version 26. Whichever pnpm
@@ -56,8 +59,8 @@ host provides at runtime (`react`, `react-dom`, `mobx`, `mobx-react`,
 testing; `electron` is a devDependency for its types only. `monaco-editor` is
 declared although nothing imports it: `Renderer.Component.MonacoEditor` takes
 its `options` type from it, and without it they are `any`. The libraries the
-extension bundles (`@anthropic-ai/claude-agent-sdk`, `diff`, `react-markdown`,
-`remark-gfm`, `yaml`, `zod`) are devDependencies too:
+extension bundles (`@anthropic-ai/claude-agent-sdk`, `@freelensapp/agent-tools`,
+`diff`, `react-markdown`, `remark-gfm`, `yaml`, `zod`) are devDependencies too:
 the host installs no dependencies of an extension, so they reach it only
 through the bundle.
 
@@ -73,7 +76,9 @@ Electron ships as soon as they are out: Renovate proposes the version as soon
 as Freelens has it on `main`, and `pnpm install` would otherwise fail on it
 for a day. Claude Agent SDK is excluded as well, with the packages of its
 binaries, as it carries the Claude Code binary, whose updates can be security
-fixes. `.renovaterc.json` lifts its own delay of npm updates for the SDK too;
+fixes, and so is `@freelensapp/agent-tools`, our own library, whose release is
+made for the extensions that use it. `.renovaterc.json` lifts its own delay of
+npm updates for these packages too, but for `electron`, which follows Freelens;
 change both together. An exact version that Freelens lets in early for a
 security fix is excluded here too, with the same comment; the entry goes once
 the version is older than the policy.
@@ -678,9 +683,13 @@ the bundle.
   leaves it for a consumer's bundler and the page has no `process`.
 - **Main**: Node builtins (`node:*` and bare) and `electron` stay external.
   Bundled packages resolve with Vite's server conditions, so main gets their
-  Node builds rather than their browser builds. Rolldown builds main for the
+  Node builds rather than their browser builds. The condition `freelens-source`
+  comes before them and gives the TypeScript sources of
+  `@freelensapp/agent-tools`, which the source map then shows in a debugger;
+  without it the bundle gets the JavaScript of the library, and nothing reports
+  that. Rolldown builds main for the
   `node` platform: a bundled CommonJS package (the Node build of `yaml`, which
-  `kube-format.ts` imports) `require()`s the builtins, and in an ES module
+  `@freelensapp/agent-tools` imports) `require()`s the builtins, and in an ES module
   there is no `require`. For the browser platform Rolldown turns
   such a call into a shim that throws when the module is evaluated, so the
   extension would fail to load; for the `node` platform it creates `require`
