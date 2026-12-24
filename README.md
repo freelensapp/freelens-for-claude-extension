@@ -163,7 +163,7 @@ well-known projects:
 - Platforms: Google Kubernetes Engine, Amazon EKS, Azure Kubernetes Service and
   k3s, and the AWS, Azure, Google Cloud and vSphere providers of Cluster API
 
-Secrets have no entry, because Claude would read their values with the manifest.
+Secrets have no entry, because Claude reads them without their values.
 For any other object, ask in the chat.
 
 ### The command menu
@@ -224,6 +224,7 @@ run automatically; whether the others ask first depends on the permission mode
 | `freelens_warning_events`  | read-only | List Warning-type events, most recent first                                               |
 | `freelens_cluster_version` | read-only | Report the Kubernetes API server version                                                  |
 | `freelens_app_info`        | read-only | Describe Freelens: version, system, enabled extensions, this cluster, selected namespaces |
+| `freelens_secret_values`   | read-only | Read the values of the keys of one Secret that Claude names; always asks, except in YOLO  |
 | `freelens_create_resource` | mutating  | Create a resource from a full manifest                                                    |
 | `freelens_update_resource` | mutating  | Replace a resource with a full manifest (backup + diff)                                   |
 | `freelens_patch_resource`  | mutating  | Patch a resource, or scale via the `scale` subresource                                    |
@@ -280,6 +281,10 @@ process; a problem Freelens went on from stays in the card as a warning.
   **Auto-approved**, apart from the ones you **Approved** yourself.
 - In the Manual mode, a preference (on by default) requires your consent
   before Claude reads pod logs.
+- Claude sees the keys of a **Secret**, but not the values. To read a value, it
+  asks in every mode but YOLO, also for a `kubectl` command that would print one.
+  The chat shows no value of a Secret: neither what Claude read, nor what it writes
+  to one. An approval card tells which keys are new or changed instead.
 - Claude Code's own shell and filesystem tools (`Bash`, `Edit`, `Write`, …)
   are disabled — the cluster is reachable only through the typed tools
   above.
@@ -407,6 +412,11 @@ becomes part of the conversation sent to Anthropic through your own Claude
 Code session, under your own plan and Anthropic's terms. Treat the chat like
 pasting `kubectl` output into Claude: do not share anything you would not
 otherwise send.
+
+That goes for the values of Secrets too, once you approve a read. The chat in
+Freelens and its saved transcript leave them out, but Claude Code keeps the whole
+conversation in its own files on your computer. A value can also reach Claude in
+other ways, such as a pod log, a ConfigMap, `helm get values` or `kubectl exec`.
 
 With [Remote Control](#remote-control) on, the conversation is also stored on
 the servers of Anthropic, so that the Claude app can show it.

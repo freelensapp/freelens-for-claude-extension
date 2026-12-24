@@ -105,9 +105,14 @@ function ActionDetails({ request }: { request: PermissionRequest }) {
       )}
       {request.currentYaml ? (
         <details className={styles.backup}>
-          <summary className={styles.backupSummary}>Current resource (backup)</summary>
+          <summary className={styles.backupSummary}>
+            {request.hidesSecret ? "Current resource (without the values)" : "Current resource (backup)"}
+          </summary>
           <CodeViewer value={request.currentYaml} language="yaml" />
         </details>
+      ) : null}
+      {request.hidesSecret ? (
+        <div className={styles.note}>The values of the Secret are hidden here. The call uses the real ones.</div>
       ) : null}
     </div>
   );

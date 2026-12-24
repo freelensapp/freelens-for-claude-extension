@@ -370,6 +370,8 @@ export interface SessionEventMap {
     currentYaml?: string;
     /** Unified diff from `currentYaml` to the proposed manifest (updates only). */
     diff?: string;
+    /** The call has to do with a Secret, whose values are masked in all of the above. */
+    hidesSecret?: true;
   };
   /**
    * A pending permission request was resolved (by the user or automatically).

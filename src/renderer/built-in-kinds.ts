@@ -10,8 +10,8 @@ const { K8sApi } = Renderer;
 type KubeObjectClass = Parameters<typeof K8sApi.menuItemFor<Renderer.K8sApi.KubeObject>>[0];
 
 // The built-in kinds whose menu has "Ask Claude", events aside. Secret is left
-// out on purpose: the dialog has Claude read the manifest, and the tools do not
-// redact the values in it.
+// out on purpose: the dialog has Claude read the manifest, and the tools leave
+// the values out of that of a Secret.
 //
 // `menuItemFor` takes a single API version from the class, so a kind that the
 // host reads in the version the cluster prefers needs its versions here.

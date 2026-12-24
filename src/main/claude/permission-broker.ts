@@ -3,8 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
-import { type ApprovalTarget, describeApproval, isDestructiveCall, isEditCall, toYaml } from "@freelensapp/agent-tools";
-import { createTwoFilesPatch } from "diff";
+import { type ApprovalTarget, isDestructiveCall, isEditCall } from "@freelensapp/agent-tools";
 import {
   EXIT_PLAN_MODE_TOOL,
   type PermissionBehavior,
@@ -13,6 +12,7 @@ import {
   type SessionEventMap,
   sessionEvent,
 } from "../../common/protocol";
+import { approvalTarget, approvalView } from "./secret-display";
 
 /** Result of a `resolve` attempt, mapped to an HTTP status by the bridge. */
 export type ResolveResult = "ok" | "not_found" | "already_resolved";
@@ -113,6 +113,23 @@ export class PermissionBroker {
     return this.decide(shortName, input, signal, true);
   }
 
+  /**
+   * Decide whether a call that reads the values of a Secret may proceed. What
+   * Claude reads goes to the provider of the model and stays in the
+   * conversation, so every mode asks but `yolo`. `changes` tells that the call
+   * is a mutation too, such as a patch that prints the result.
+   */
+  async decideSecretRead(
+    shortName: string,
+    input: Record<string, unknown>,
+    changes: boolean,
+    signal?: AbortSignal,
+  ): Promise<PermissionDecision> {
+    if (changes && this.mode === "plan") return { behavior: "deny", message: PLAN_MODE_MESSAGE };
+    if (!changes && this.mode === "yolo") return { behavior: "allow" };
+    return this.request(shortName, input, signal, () => this.mode === "yolo", DENIAL_MESSAGE);
+  }
+
   /** Ask the user to approve the plan that Claude presented, whatever the mode. */
   async decidePlan(signal?: AbortSignal): Promise<PermissionDecision> {
     return this.request(EXIT_PLAN_MODE_TOOL, {}, signal, () => false, PLAN_DENIAL_MESSAGE);
@@ -152,28 +169,18 @@ export class PermissionBroker {
     runsUnasked: () => boolean,
     denialMessage: string,
   ): Promise<PermissionDecision> {
-    const descriptor = describeApproval(shortName, input);
     const requestId = this.newId();
-    // The plan is the message before the call, so the card has nothing to show.
-    const proposedYaml =
-      shortName === EXIT_PLAN_MODE_TOOL ? this.safeYaml("") : this.safeYaml(descriptor.proposedValue);
-    const currentYaml = descriptor.target ? await this.captureBackup(descriptor.target) : undefined;
-    const diff =
-      descriptor.wantsDiff && currentYaml != null
-        ? createTwoFilesPatch("current", "proposed", currentYaml, proposedYaml, "", "")
-        : undefined;
-
-    const actionTitle = titleOf(shortName) ?? descriptor.actionTitle;
+    const target = approvalTarget(shortName, input);
+    const view = approvalView(shortName, input, target ? await this.captureBackup(target) : undefined);
 
     this.emit(
       sessionEvent("permission_request", {
         requestId,
         toolName: shortName,
-        actionTitle,
-        input,
-        proposedYaml,
-        currentYaml,
-        diff,
+        ...view,
+        actionTitle: titleOf(shortName) ?? view.actionTitle,
+        // The plan is the message before the call, so the card has nothing to show.
+        ...(shortName === EXIT_PLAN_MODE_TOOL ? { proposedYaml: "" } : {}),
       }),
     );
 
@@ -253,13 +260,5 @@ export class PermissionBroker {
       return "settled";
     }
     return this.resolvedIds.has(requestId) ? "already" : "unknown";
-  }
-
-  private safeYaml(value: unknown): string {
-    try {
-      return toYaml(value);
-    } catch {
-      return String(value);
-    }
   }
 }

@@ -6,6 +6,7 @@ declare const classNames: {
   readonly codeWrap: "codeWrap";
   readonly copyButton: "copyButton";
   readonly section: "section";
+  readonly note: "note";
   readonly sectionLabel: "sectionLabel";
   readonly code: "code";
   readonly added: "added";

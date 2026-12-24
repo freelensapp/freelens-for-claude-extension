@@ -18,6 +18,16 @@ const request: SessionEventMap["permission_request"] = {
   proposedYaml: "args:\n  - delete",
 };
 
+describe("PermissionDialog for a Secret", () => {
+  it("tells that the values are hidden, and does not call the current resource a backup", () => {
+    const secret = { ...request, currentYaml: "kind: Secret", hidesSecret: true as const };
+    render(<PermissionDialog request={secret} onResolve={() => {}} />);
+    expect(screen.getByText(/values of the Secret are hidden here/)).toBeTruthy();
+    expect(screen.getByText("Current resource (without the values)")).toBeTruthy();
+    expect(screen.queryByText("Current resource (backup)")).toBeNull();
+  });
+});
+
 describe("PermissionDialog resolved", () => {
   function renderResolved(resolution: SessionEventMap["permission_resolved"]) {
     return render(<PermissionDialog request={request} resolution={resolution} onResolve={() => {}} />);

@@ -17,6 +17,7 @@ import {
   isReadOnlyCliCall,
   isSensitiveRead,
   type KubeClient,
+  maskSecretInput,
   ProcessRegistry,
   stripManagedFields,
   toYaml,
@@ -68,6 +69,7 @@ import {
   refusalOf,
   switchRemoteControl,
 } from "./remote-control";
+import { HIDDEN_RESULT, maskTranscript } from "./secret-display";
 import { buildAgents } from "./subagents";
 import { buildPlanLimits, buildUsageResponse } from "./usage";
 import { type EffortSettings, effortOf, readUserSettings } from "./user-settings";
@@ -153,10 +155,8 @@ const PERSISTED_EVENTS = new Set<SessionEvent["type"]>([
   "local_command_output",
 ]);
 
-/** Read-only tools that the SDK may run without hitting `canUseTool`; the logs of a pod and a read of a Secret are gated. */
-const AUTO_ALLOWED_TOOL_NAMES = ALLOWED_TOOL_NAMES.filter(
-  (name) => ![POD_LOGS_TOOL, "freelens_resources"].includes(unqualifyToolName(name)),
-);
+/** Read-only tools that the SDK may run without hitting `canUseTool`; pod logs are gated separately. */
+const AUTO_ALLOWED_TOOL_NAMES = ALLOWED_TOOL_NAMES.filter((name) => unqualifyToolName(name) !== POD_LOGS_TOOL);
 
 /** How long a new chat waits for Claude Code to clear the conversation before it starts another session instead. */
 export const CLEAR_TIMEOUT_MS = 10_000;
@@ -275,6 +275,8 @@ class ClusterSession {
   private readonly toolNames = new Map<string, string>();
   /** The `tool_use` ids of the calls that have no result yet. */
   private readonly openCalls = new Set<string>();
+  /** The open calls that read the values of a Secret, whose results are not for the chat. */
+  private readonly secretReads = new Set<string>();
   /** The calls that were refused permission and have no result yet. */
   private readonly deniedCalls = new Set<string>();
   /** The calls that were open when the user stopped the turn and have no result yet. */
@@ -388,13 +390,22 @@ class ClusterSession {
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.transcriptFile, "utf8"));
       if (Array.isArray(parsed)) {
-        this.transcript.push(...(parsed as SessionEvent[]));
+        this.transcript.push(...maskTranscript(parsed as SessionEvent[]));
+        this.scheduleTranscriptWrite();
         return;
       }
       if (parsed && typeof parsed === "object") {
-        const { events, lastContext } = parsed as { events?: unknown; lastContext?: SessionEvent };
-        if (Array.isArray(events)) this.transcript.push(...(events as SessionEvent[]));
+        const { events, lastContext, secretsHidden } = parsed as {
+          events?: unknown;
+          lastContext?: SessionEvent;
+          secretsHidden?: boolean;
+        };
         if (lastContext) this.lastContextEvent = lastContext;
+        if (Array.isArray(events)) {
+          this.transcript.push(...(secretsHidden ? events : maskTranscript(events)));
+          // The values go from the disk too, not only from the chat.
+          if (!secretsHidden) this.scheduleTranscriptWrite();
+        }
       }
     } catch {
       // No transcript yet (or unreadable); start with an empty history.
@@ -606,7 +617,7 @@ class ClusterSession {
       await mkdir(this.dir, { recursive: true });
       await writeFile(
         this.transcriptFile,
-        JSON.stringify({ events: this.transcript, lastContext: this.lastContextEvent }),
+        JSON.stringify({ secretsHidden: true, events: this.transcript, lastContext: this.lastContextEvent }),
       );
     } catch {
       // A failed transcript write must not break the live chat.
@@ -930,9 +941,10 @@ class ClusterSession {
         : { behavior: "deny", message: decision.message ?? "The user denied the action." };
     }
 
-    // The values of a Secret go to the provider of the model, so the user decides.
+    // Before the reads and the changes: a kubectl call can be one of them and print a Secret.
     if (isSensitiveRead(shortName, input)) {
-      const decision = await this.broker.decideReadWithConsent(shortName, input, extra.signal);
+      const changes = isMutatingToolName(toolName) && !isReadOnlyCliCall(shortName, input);
+      const decision = await this.broker.decideSecretRead(shortName, input, changes, extra.signal);
       return decision.behavior === "allow"
         ? { behavior: "allow", updatedInput: input }
         : { behavior: "deny", message: decision.message ?? "The user denied the action." };
@@ -1195,14 +1207,18 @@ class ClusterSession {
           } else if (block.type === "tool_use") {
             if (block.id && block.name) this.toolNames.set(block.id, block.name);
             if (block.id) this.openCalls.add(block.id);
+            const shortName = unqualifyToolName(block.name ?? "tool");
+            if (block.id && isSensitiveRead(shortName, (block.input ?? {}) as Record<string, unknown>)) {
+              this.secretReads.add(block.id);
+            }
             // ToolSearch loads ExitPlanMode, so it comes between the plan and the call.
             if (!parentCallId && block.name !== EXIT_PLAN_MODE_TOOL && block.name !== "ToolSearch") {
               this.planShown = false;
             }
             this.emit(
               sessionEvent("tool_call", {
-                toolName: unqualifyToolName(block.name ?? "tool"),
-                input: block.input,
+                toolName: shortName,
+                input: maskSecretInput(shortName, block.input),
                 callId: block.id,
                 ...(parentCallId ? { parentCallId } : {}),
               }),
@@ -1219,13 +1235,22 @@ class ClusterSession {
         for (const block of blocks) {
           if (block.type === "tool_result") {
             const toolName = (block.tool_use_id && this.toolNames.get(block.tool_use_id)) || "tool";
+            const outcome = this.outcomeOf(
+              block.tool_use_id,
+              block.is_error === true,
+              toolName,
+              message.tool_use_result,
+            );
+            // A denial and an error of the tool have no value, and tell what went wrong.
+            const readSecret = block.tool_use_id !== undefined && this.secretReads.delete(block.tool_use_id);
+            const isHidden = readSecret && outcome !== "denied" && outcome !== "error";
             this.emit(
               sessionEvent("tool_result", {
                 toolName: unqualifyToolName(toolName),
-                summary: summarizeToolResult(block.content).slice(0, 2000),
+                summary: isHidden ? HIDDEN_RESULT : summarizeToolResult(block.content).slice(0, 2000),
                 callId: block.tool_use_id,
                 ...(parentCallId ? { parentCallId } : {}),
-                outcome: this.outcomeOf(block.tool_use_id, block.is_error === true, toolName, message.tool_use_result),
+                outcome,
               }),
             );
           }

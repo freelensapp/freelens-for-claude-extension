@@ -3,7 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Common, Main } from "@freelensapp/extensions";
@@ -134,6 +134,7 @@ vi.mock("@freelensapp/agent-tools", async (importOriginal) => ({
 const { DISPOSE_ALL_TIMEOUT_MS, SessionManager } = await import("./session-manager");
 const { IDLE_COMPACTION_DEADLINE_MS, IDLE_COMPACTION_DELAY_MS } = await import("./idle-compaction");
 const { approvalGuard } = await import("./remote-control");
+const { HIDDEN_RESULT } = await import("./secret-display");
 
 /** The settings of every session, whatever the user's file has. */
 const guard = approvalGuard([]);
@@ -1207,8 +1208,8 @@ describe("tool result outcome", () => {
   });
 
   it.each([
-    ["one Secret", "freelens_resources", { apiVersion: "v1", kind: "Secret", namespace: "d", name: "db" }, true],
-    ["a list of Secrets", "freelens_resources", { apiVersion: "v1", kind: "Secret" }, false],
+    ["a Secret without its values", "freelens_resources", { apiVersion: "v1", kind: "Secret", name: "db" }, false],
+    ["the values of a Secret", "freelens_secret_values", { namespace: "d", name: "db", keys: ["a"] }, true],
     ["a Pod", "freelens_resources", { apiVersion: "v1", kind: "Pod", namespace: "d", name: "web" }, false],
     ["a Secret with kubectl", "freelens_kubectl", { args: ["get", "secret", "db", "-o", "yaml"] }, true],
     ["a deletion", "freelens_delete_pod", { namespace: "d", name: "web", mode: "evict" }, true],
@@ -1224,6 +1225,85 @@ describe("tool result outcome", () => {
     expect(request !== undefined).toBe(asks);
     if (request?.type === "permission_request") session.manager.resolvePermission(request.data.requestId, "deny");
     await expect(decision).resolves.toMatchObject({ behavior: asks ? "deny" : "allow" });
+  });
+
+  it.each([
+    ["acceptEdits", true],
+    ["auto", true],
+    ["plan", true],
+    ["yolo", false],
+  ] as const)("in the %s mode, asks for the values of a Secret: %s", async (mode, asks) => {
+    const manager = makeManager({ yoloModeEnabled: true });
+    const events: SessionEvent[] = [];
+    manager.subscribe(`sv-${mode}`, (event) => events.push(event));
+    await manager.sendMessage(`sv-${mode}`, "go");
+    expect(manager.setPermissionMode(`sv-${mode}`, mode)).toBe(true);
+    const { canUseTool } = sdk.queries.at(-1)?.options ?? {};
+    const calls = [
+      ["freelens_secret_values", { namespace: "d", name: "db", keys: ["a"] }],
+      ["freelens_kubectl", { args: ["get", "secret", "db", "-o", "yaml"] }],
+    ] as const;
+    for (const [tool, input] of calls) {
+      events.length = 0;
+      const decision = canUseTool(`mcp__freelens-kube__${tool}`, input, { signal: new AbortController().signal });
+      await flush();
+      const request = events.find((event) => event.type === "permission_request");
+      expect(request !== undefined).toBe(asks);
+      if (request?.type === "permission_request") manager.resolvePermission(request.data.requestId, "allow");
+      await expect(decision).resolves.toEqual({ behavior: "allow", updatedInput: input });
+    }
+  });
+
+  it("does not let a change that prints a Secret run in Plan mode, and asks for it in Auto", async () => {
+    const session = await startSession("sv-print");
+    const { canUseTool } = sdk.queries.at(-1)?.options ?? {};
+    const input = { args: ["label", "secret", "db", "a=b", "-o", "yaml"] };
+    const run = () =>
+      canUseTool("mcp__freelens-kube__freelens_kubectl", input, { signal: new AbortController().signal });
+    session.manager.setPermissionMode("sv-print", "plan");
+    await expect(run()).resolves.toMatchObject({ behavior: "deny" });
+    session.manager.setPermissionMode("sv-print", "auto");
+    void run();
+    await flush();
+    expect(session.events.some((event) => event.type === "permission_request")).toBe(true);
+  });
+
+  it("keeps the values of a Secret out of the events and of the saved transcript", async () => {
+    const session = await startSession("sv-hidden");
+    const q = sdk.queries.at(-1);
+    const use = (id: string, name: string, input: unknown) =>
+      q?.emit({
+        type: "assistant",
+        parent_tool_use_id: null,
+        message: { content: [{ type: "tool_use", id, name: `mcp__freelens-kube__${name}`, input }] },
+      });
+    const answer = (id: string, content: string, is_error = false) =>
+      q?.emit({
+        type: "user",
+        parent_tool_use_id: null,
+        message: { content: [{ type: "tool_result", tool_use_id: id, content, is_error }] },
+      });
+    use("t1", "freelens_secret_values", { namespace: "d", name: "db", keys: ["password"] });
+    answer("t1", "password: hunter2");
+    use("t2", "freelens_secret_values", { namespace: "d", name: "db", keys: ["nope"] });
+    answer("t2", 'Tool error: Secret "db" has no key "nope".', true);
+    use("t3", "freelens_create_resource", { manifest: { kind: "Secret", stringData: { password: "hunter2" } } });
+    answer("t3", 'Created Secret "db".');
+    use("t4", "freelens_kubectl", { args: ["get", "secret", "db", "-o", "yaml"] });
+    answer("t4", "data:\n  password: hunter2");
+    await flush();
+    const summaries = session.events.flatMap((event) => (event.type === "tool_result" ? [event.data.summary] : []));
+    expect(summaries).toEqual([
+      HIDDEN_RESULT,
+      'Tool error: Secret "db" has no key "nope".',
+      'Created Secret "db".',
+      HIDDEN_RESULT,
+    ]);
+    expect(JSON.stringify(session.events)).not.toContain("hunter2");
+    await session.manager.disposeAll();
+    const file = readFileSync(join(baseDir, "clusters", "sv-hidden", "transcript.json"), "utf8");
+    expect(JSON.parse(file).secretsHidden).toBe(true);
+    expect(file).not.toContain("hunter2");
   });
 
   it("runs a kubectl read, but not a kubectl change, in Plan mode", async () => {
