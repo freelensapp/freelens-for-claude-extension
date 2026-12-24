@@ -116,6 +116,45 @@ describe("ChatView", () => {
     expect(screen.getByRole("button", { name: "Remote" })).toBeTruthy();
   });
 
+  it("sends nothing while the conversation is cleared, and keeps what is typed meanwhile", async () => {
+    PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+    let finish: () => void = () => {};
+    const sendMessage = vi.fn(async () => {});
+    const disposeSession = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const client = { ...fakeClient(), sendMessage, disposeSession } as unknown as BridgeClient;
+    render(<ChatView clusterId="cluster-a" client={client} />);
+    const composer = screen.getByPlaceholderText<HTMLTextAreaElement>(/^Write a message/);
+    const send = () => screen.getByRole<HTMLButtonElement>("button", { name: "Send" });
+
+    fireEvent.change(composer, { target: { value: "/clear" } });
+    fireEvent.click(send());
+    expect(composer.value).toBe("");
+    fireEvent.change(composer, { target: { value: "for the new chat" } });
+    expect(send().disabled).toBe(true);
+    fireEvent.keyDown(composer, { key: "Enter" });
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    await act(async () => finish());
+    expect(client.streamEvents).toHaveBeenCalledTimes(2);
+    expect(composer.value).toBe("for the new chat");
+    await act(async () => void fireEvent.click(send()));
+    expect(disposeSession).toHaveBeenCalledOnce();
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith("cluster-a", "for the new chat");
+  });
+
+  it("shows why the conversation could not be cleared, and lets the user go on", async () => {
+    PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+    const disposeSession = vi.fn(async () => Promise.reject(new Error("no bridge")));
+    const client = { ...fakeClient(), disposeSession } as unknown as BridgeClient;
+    render(<ChatView clusterId="cluster-a" client={client} />);
+    const composer = screen.getByPlaceholderText<HTMLTextAreaElement>(/^Write a message/);
+    fireEvent.change(composer, { target: { value: "/clear" } });
+    await act(async () => void fireEvent.keyDown(composer, { key: "Enter" }));
+    expect(screen.getByText(/Failed to clear the conversation: Error: no bridge/)).toBeTruthy();
+    fireEvent.change(composer, { target: { value: "again" } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(false);
+  });
+
   it("suggests the commands of the Remote Control dialog, which Claude Code does not list", () => {
     PreferencesStore.getInstanceOrCreate<PreferencesStore>();
     render(<ChatView clusterId="cluster-a" client={fakeClient()} />);
