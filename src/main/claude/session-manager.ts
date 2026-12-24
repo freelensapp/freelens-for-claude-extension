@@ -846,11 +846,13 @@ class ClusterSession {
   private buildMcpServers(client: KubeClient): Record<string, McpServerConfig> {
     const servers: Record<string, McpServerConfig> = {
       [MCP_SERVER_NAME]: createKubeMcpServer(
-        client,
-        this.appContext,
-        () => this.preferences.podLogsTailLines,
-        this.cliRegistry,
-        this.preparations,
+        {
+          client,
+          appContext: this.appContext,
+          podLogsTailLines: () => this.preferences.podLogsTailLines,
+          registry: this.cliRegistry,
+          preparations: this.preparations,
+        },
         (callId) => this.callCancelled(callId),
       ),
     };

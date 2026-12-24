@@ -8,6 +8,8 @@ import { Main } from "@freelensapp/extensions";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createKubeMcpServer, toolUseIdOf } from "./mcp-server";
 
+const appContext = () => ({ extension: { name: "test", version: "1" } });
+
 describe("toolUseIdOf", () => {
   it("takes the tool_use id from the claudecode/toolUseId key of _meta", () => {
     expect(toolUseIdOf({ _meta: { "claudecode/toolUseId": "toolu_1" } })).toBe("toolu_1");
@@ -59,7 +61,7 @@ describe("createKubeMcpServer", () => {
   it("has only the description of the app always loaded", async () => {
     const client = { clusterId: "c1", ensureConnected: () => {} } as unknown as KubeClient;
     const { sent, deliver } = await connect(
-      createKubeMcpServer(client, () => ({ extension: { name: "test", version: "1" } })),
+      createKubeMcpServer({ client, appContext, registry: new ProcessRegistry() }),
     );
     deliver({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
     await vi.waitFor(() => expect(sent.some((message) => message.id === 2)).toBe(true));
@@ -84,14 +86,7 @@ describe("createKubeMcpServer", () => {
     const registry = new ProcessRegistry();
     const add = vi.spyOn(registry, "add");
     const { deliver } = await connect(
-      createKubeMcpServer(
-        client,
-        () => ({ extension: { name: "test", version: "1" } }),
-        undefined,
-        registry,
-        undefined,
-        (callId) => cancelled.push(callId),
-      ),
+      createKubeMcpServer({ client, appContext, registry }, (callId) => cancelled.push(callId)),
     );
     const params = { name: "freelens_kubectl", arguments: { args: ["version"] } };
     deliver({
@@ -128,13 +123,7 @@ describe("createKubeMcpServer", () => {
       },
     };
     const client = { clusterId: "c1", ensureConnected: () => {} } as unknown as KubeClient;
-    const server = createKubeMcpServer(
-      client,
-      () => ({ extension: { name: "test", version: "1" } }),
-      undefined,
-      new ProcessRegistry(),
-      preparations,
-    );
+    const server = createKubeMcpServer({ client, appContext, registry: new ProcessRegistry(), preparations });
 
     const { sent, deliver } = await connect(server);
     deliver({

@@ -42,6 +42,8 @@ Dependency Dashboard. The bundled libraries that are not in the catalog
 `@freelensapp/agent-tools`, the Kubernetes tools, comes from the npm registry
 too, in the group PR of Freelens, as all of `@freelensapp/*`. It has a caret
 range, which below 1.0.0 admits patches only: a minor version may change its API.
+"The library of the Kubernetes tools" tells how to try a version that is not
+released.
 pnpm follows the pnpm of Freelens's `mise.toml`, both in `mise.toml` and in
 `packageManager`, which must stay equal. The workflows install pnpm with mise,
 not with Corepack, which Node no longer bundles from version 26. Whichever pnpm
@@ -684,10 +686,8 @@ the bundle.
 - **Main**: Node builtins (`node:*` and bare) and `electron` stay external.
   Bundled packages resolve with Vite's server conditions, so main gets their
   Node builds rather than their browser builds. The condition `freelens-source`
-  comes before them and gives the TypeScript sources of
-  `@freelensapp/agent-tools`, which the source map then shows in a debugger;
-  without it the bundle gets the JavaScript of the library, and nothing reports
-  that. Rolldown builds main for the
+  comes before them, for the sources of `@freelensapp/agent-tools` (see below).
+  Rolldown builds main for the
   `node` platform: a bundled CommonJS package (the Node build of `yaml`, which
   `@freelensapp/agent-tools` imports) `require()`s the builtins, and in an ES module
   there is no `require`. For the browser platform Rolldown turns
@@ -711,6 +711,43 @@ the bundle.
 - The Agent SDK is bundled and always gets `pathToClaudeCodeExecutable`, the
   user's Claude Code. Without it the SDK looks for its own native binary next
   to `import.meta.url`, which in the bundle is `dist/main.js`.
+
+### The library of the Kubernetes tools
+
+`@freelensapp/agent-tools` has the tools, the classification of their calls and
+the descriptions for the approval cards. `mcp-server.ts` wraps the list of its
+`createTools` for the Agent SDK. A version from npm carries the library twice:
+the TypeScript in `src/`, and the JavaScript with the declarations in `dist/`. In
+its `exports`, the condition `freelens-source` leads to `src/`. This repository
+sets the condition in three places, and each falls back without a word when it
+is missing and the package has a `dist/`:
+
+| Where                | Setting                  | Reads                                                 |
+| -------------------- | ------------------------ | ----------------------------------------------------- |
+| `vite.config.mjs`    | `resolve.conditions`     | `src/`, which the source map shows in a debugger      |
+| `vitest.config.ts`   | `ssr.resolve.conditions` | `src/`, so the tests run what the bundle has          |
+| `tsconfig.base.json` | `customConditions`       | `dist/*.d.ts`, or `src/` in a package without `dist/` |
+
+TypeScript prefers the declarations because `types` is the first condition of the
+package. That keeps the sources of the library out of the type check here, where
+they would be checked under the options of this repository.
+
+To try a version that is not released, change the dependency:
+
+- **A branch of the library on GitHub**:
+  `pnpm add -D "github:freelensapp/freelens-agent-tools#main"`. The repository has
+  no `dist/`, and nothing builds one: the bundle, the tests and the type check all
+  read `src/`. `pnpm-lock.yaml` pins the commit, so run the command again after a
+  push to the branch.
+- **Changes that are not pushed**: `pnpm pack:dev` in the checkout of the library,
+  then `pnpm add -D <path of the .tgz>` here. Do not pack without a build: an old
+  `dist/` gets into the package, and the type check then reads its declarations
+  while the bundle has the new sources. The path is of one machine, so never
+  commit it.
+
+Then build and check it as in "Checking the Extension in Freelens Dev". Before a
+release of the extension, go back to a version from npm with
+`pnpm add -D @freelensapp/agent-tools@^<version>`.
 
 ### Decorators
 
