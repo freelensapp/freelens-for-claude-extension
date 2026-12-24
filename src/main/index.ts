@@ -46,7 +46,11 @@ export default class ForClaudeMain extends Main.LensExtension {
         baseDir,
         sessionStore,
         preferences,
-        () => ({ name: this.name, version: this.version, claudeCodeVersion: this.detection.version }),
+        () => ({
+          name: this.name,
+          version: this.version,
+          agent: { name: "Claude Code", version: this.detection.version },
+        }),
       );
 
       this.server = new BridgeServer({

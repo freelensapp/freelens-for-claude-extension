@@ -354,32 +354,34 @@ const MODES: Record<PermissionMode, { label: string; description: string }> = {
   manual: {
     label: "Manual",
     description:
-      "Claude asks before every change, every kubectl or helm command and every tool of an external MCP server. " +
+      "Claude asks before every change, every kubectl or helm command, every tool of an external MCP server and " +
+      "every read of the values of a Secret. " +
       "It asks before reading pod logs too, unless that is turned off in the preferences.",
   },
   acceptEdits: {
     label: "Accept edits",
     description:
       "Claude reads without asking, and creates, updates and patches resources. It asks before everything else: " +
-      "a deletion, a restart, a kubectl or helm command that changes something, a tool of an external MCP server.",
+      "a deletion, a restart, a kubectl or helm command that changes something, a tool of an external MCP server, " +
+      "the values of a Secret.",
   },
   plan: {
     label: "Plan",
     description:
-      "Claude reads without asking and changes nothing. It presents a plan, and once you approve it, " +
-      "the chat goes back to the mode it was in before.",
+      "Claude reads without asking, but for the values of a Secret, and changes nothing. It presents a plan, and " +
+      "once you approve it, the chat goes back to the mode it was in before.",
   },
   auto: {
     label: "Auto",
     description:
       "Claude reads and changes the cluster without asking, and uses tools of external MCP servers. It still asks " +
-      "before a deletion and before a kubectl or helm command not known to be safe. " +
+      "before a deletion, a kubectl or helm command not known to be safe, and the values of a Secret. " +
       "This mode is not remembered after a restart of Freelens.",
   },
   yolo: {
     label: "YOLO",
     description:
-      "Claude never asks, not even before it deletes something. " +
+      "Claude never asks, not even before it deletes something or reads the values of a Secret. " +
       "This mode is not remembered after a restart of Freelens.",
   },
 };

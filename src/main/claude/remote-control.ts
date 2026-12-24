@@ -6,6 +6,7 @@
 // Remote Control: Claude Code connects the running session to claude.ai, where
 // the user follows the chat and answers it from a browser or a phone.
 
+import { SENSITIVE_TOOL_NAMES } from "@freelensapp/agent-tools";
 import { MUTATING_QUALIFIED_TOOL_NAMES, qualifyToolName } from "../tools/mcp-server";
 
 import type {
@@ -46,6 +47,7 @@ export function approvalGuard(externalServers: string[]): Pick<Settings, "permis
       ask: [
         ...MUTATING_QUALIFIED_TOOL_NAMES,
         POD_LOGS_TOOL,
+        ...SENSITIVE_TOOL_NAMES.map(qualifyToolName),
         // The rule matches the name as Claude Code writes it in the names of the tools.
         ...externalServers.map((name) => `mcp__${name.replace(/[^a-zA-Z0-9_-]/g, "_")}`),
       ],

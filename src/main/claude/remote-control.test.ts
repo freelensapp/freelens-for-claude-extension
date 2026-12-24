@@ -19,6 +19,7 @@ describe("approvalGuard", () => {
         "mcp__my_server_x",
       ]),
     );
+    expect(permissions?.ask).toContain("mcp__freelens-kube__freelens_secret_values");
     // The other reads are allowed without a question.
     expect(permissions?.ask).not.toContain("mcp__freelens-kube__freelens_resources");
     expect(permissions?.disableBypassPermissionsMode).toBe("disable");

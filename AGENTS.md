@@ -39,6 +39,11 @@ Freelens does not have must be excluded there, or its lookup fails on the
 Dependency Dashboard. The bundled libraries that are not in the catalog
 (`@anthropic-ai/claude-agent-sdk`, `diff`, `react-markdown`, `remark-gfm`,
 `yaml`) are excluded and updated from the npm registry as usual.
+`@freelensapp/agent-tools`, the Kubernetes tools, comes from the npm registry
+too, in the group PR of Freelens, as all of `@freelensapp/*`. It has a caret
+range, which below 1.0.0 admits patches only: a minor version may change its API.
+"The library of the Kubernetes tools" tells how to try a version that is not
+released.
 pnpm follows the pnpm of Freelens's `mise.toml`, both in `mise.toml` and in
 `packageManager`, which must stay equal. The workflows install pnpm with mise,
 not with Corepack, which Node no longer bundles from version 26. Whichever pnpm
@@ -56,8 +61,8 @@ host provides at runtime (`react`, `react-dom`, `mobx`, `mobx-react`,
 testing; `electron` is a devDependency for its types only. `monaco-editor` is
 declared although nothing imports it: `Renderer.Component.MonacoEditor` takes
 its `options` type from it, and without it they are `any`. The libraries the
-extension bundles (`@anthropic-ai/claude-agent-sdk`, `diff`, `react-markdown`,
-`remark-gfm`, `yaml`, `zod`) are devDependencies too:
+extension bundles (`@anthropic-ai/claude-agent-sdk`, `@freelensapp/agent-tools`,
+`diff`, `react-markdown`, `remark-gfm`, `yaml`, `zod`) are devDependencies too:
 the host installs no dependencies of an extension, so they reach it only
 through the bundle.
 
@@ -73,7 +78,9 @@ Electron ships as soon as they are out: Renovate proposes the version as soon
 as Freelens has it on `main`, and `pnpm install` would otherwise fail on it
 for a day. Claude Agent SDK is excluded as well, with the packages of its
 binaries, as it carries the Claude Code binary, whose updates can be security
-fixes. `.renovaterc.json` lifts its own delay of npm updates for the SDK too;
+fixes, and so is `@freelensapp/agent-tools`, our own library, whose release is
+made for the extensions that use it. `.renovaterc.json` lifts its own delay of
+npm updates for these packages too, but for `electron`, which follows Freelens;
 change both together. An exact version that Freelens lets in early for a
 security fix is excluded here too, with the same comment; the entry goes once
 the version is older than the policy.
@@ -140,10 +147,11 @@ src/
     index.ts               # onActivate: start bridge + stores (incl. preferences); onDeactivate: stop it
     claude/
       detect.ts            # locate Claude Code binary (or validate an explicit path override), read version, refuse one below MINIMUM_CLAUDE_CODE_VERSION
-      session-manager.ts   # session lifecycle (one shared start for concurrent callers), resume, transcript, usage/context/compaction, model, retry, pod-logs gating, user MCP + subagent wiring, thinking + local-command + nested tool events, tool result outcome (denied by toolUseID, interrupted by open calls at Stop), turn_stopped for a turn the user stopped
+      session-manager.ts   # session lifecycle (one shared start for concurrent callers), resume, transcript, usage/context/compaction, model, retry, gating of pod logs and of reads of Secrets, user MCP + subagent wiring, thinking + local-command + nested tool events, tool result outcome (denied by toolUseID, interrupted by open calls at Stop), turn_stopped for a turn the user stopped
       remote-control.ts    # Remote Control: switch it in the SDK, the settings that keep approvals going through canUseTool, prompt text of a remote message
       context.ts           # buildContextResponse: shape SDK getContextUsage() into ClusterContextResponse (drops free-space category)
       permission-broker.ts # permission modes + approval request/resolve (mutating + consent-required reads + external MCP tools); pending approvals resolved as stopped on Stop, calls the mode allowed as automatic
+      secret-display.ts    # what the chat and its transcript show of a call that has to do with a Secret: masked approval card, no result of a read, old transcripts
       preparation-progress.ts # kubectl preparation of a kubectl/helm call -> tool_progress events (250 ms throttle, stop on interrupt, replay)
       namespace-context.ts # the namespace filter for the next prompt, when Claude was not told it yet
       idle-compaction.ts   # when an idle conversation is due for compaction (before the one-hour cache expires) and whether it is worth it
@@ -156,26 +164,7 @@ src/
       frame-origin.ts      # isClusterFrameOrigin: the origins the bridge serves
       ipc.ts               # BridgeIpc (Main.Ipc): hands port + token to cluster frames only, by senderFrame.origin
     tools/
-      kube-client.ts       # requests through Main.K8sApi.KubeJsonApi.forCluster (Freelens proxy): discovery, timeout, Error conversion, connected check
-      kube-format.ts       # YAML, managedFields stripping, truncation, selectFields, toDiff
-      mcp-server.ts        # createSdkMcpServer; read-only vs mutating tool name sets (freelens_ prefix, incl. kubectl/helm); pod-logs tail-lines getter; tool_use id from the request's _meta; guard flags a thrown error isError
-      cli-read-only.ts     # isReadOnlyCliCall: allowlist of the kubectl and helm commands and flags that only read
-      destructive.ts       # isDestructiveCall: the calls that auto mode still asks about
-      approval.ts          # describeApproval: action title + backup target (incl. READ POD LOGS, RUN KUBECTL, RUN HELM, USE MCP TOOL)
-      cli-exec.ts          # shared spawn helper: kubectl/helm and their environment from Main.Shell for the cluster (download progress to the log and the call's preparation report, problems to the result), timeout after preparation, non-tty capture, process registry
-      resources.ts         # freelens_resources tool (field selection, managedFields opt-in)
-      pod-logs.ts          # freelens_pod_logs tool (previous, timestamps, configurable tail-lines default)
-      warning-events.ts    # freelens_warning_events tool
-      cluster-version.ts   # freelens_cluster_version tool
-      app-info.ts          # freelens_app_info tool (Common.App, enabled extensions by name, the cluster in the catalog, its namespace filter)
-      create-resource.ts   # freelens_create_resource tool
-      update-resource.ts   # freelens_update_resource tool (backup + diff)
-      patch-resource.ts    # freelens_patch_resource tool (incl. scale subresource)
-      delete-resource.ts   # freelens_delete_resource tool (delete / force / finalize)
-      delete-pod.ts        # freelens_delete_pod tool (evict / force / finalizers)
-      rollout-restart.ts   # freelens_rollout_restart tool (Deployment/DaemonSet/StatefulSet)
-      kubectl.ts           # freelens_kubectl tool (argv contract, the cluster terminal's kubectl, spawned via cli-exec)
-      helm.ts              # freelens_helm tool (argv contract, the cluster terminal's helm, spawned via cli-exec)
+      mcp-server.ts        # createSdkMcpServer around createTools of @freelensapp/agent-tools; the qualified names of the tools (mcp__freelens-kube__ prefix); tool_use id and signal from the MCP request; guard flags a thrown error isError
   renderer/
     index.tsx              # clusterPages, clusterPageMenus, clusterFrameComponents ("Ask Claude" dialog), entitySettings, appPreferences, kubeObjectMenuItems (menuItemFor, builtInKinds, customResources)
     built-in-kinds.ts      # model classes of the built-in kinds whose menu has "Ask Claude"
@@ -230,8 +219,9 @@ with source maps. `main` and `renderer` in `package.json` point at the two
 entries. The Agent SDK is bundled but must only be imported from
 `src/main/**` (never the renderer).
 
-The Kubernetes tools send their requests through
-`Main.K8sApi.KubeJsonApi.forCluster(clusterId)` (`kube-client.ts`), so they go
+The Kubernetes tools come from `@freelensapp/agent-tools` (see "The library of the
+Kubernetes tools"). They send their requests through
+`Main.K8sApi.KubeJsonApi.forCluster(clusterId)`, so they go
 through the Freelens proxy and the cluster's `freelens-k8s-proxy`, with the
 kubeconfig's authentication and the cluster's proxy setting, as the rest of
 Freelens does; a cluster that is not connected in Freelens is refused.
@@ -343,8 +333,8 @@ last other call (`planShown`). After the approval Claude Code goes back
 to the mode before `plan` by itself.
 
 `acceptEdits` runs the tools that write one resource (`isEditCall`). Both
-classifiers of kubectl and helm calls fail towards asking.
-`cli-read-only.ts` lists the commands and the flags of a read, because a flag
+classifiers of kubectl and helm calls, which are in the library, fail towards
+asking. `cli-read-only.ts` lists the commands and the flags of a read, because a flag
 can turn a read into something else (`get --raw` reaches service proxies,
 `-f` and `-o jsonpath-file=` read local files, `--server` sends the
 credentials elsewhere). `destructive.ts` lists the changes that `auto` runs
@@ -357,6 +347,31 @@ accepted only while the `yoloModeEnabled` preference is on; `SessionManager`
 checks it and observes the preference, so turning it off ends the mode in
 every chat, whatever the frames show.
 
+The values of Secrets have rules of their own, as what Claude reads goes to the
+provider of the model and stays in the conversation:
+
+- `freelens_resources` gives the keys of a Secret and no value, so it runs without
+  a question. `freelens_secret_values` reads values, and `decideSecretRead` asks for
+  it in every mode but `yolo`, as for each call that `isSensitiveRead` marks, such as
+  `kubectl get secret -o yaml`. The check comes before those of a read and of a
+  change, as a marked call can be either. The tool is in `SENSITIVE_TOOL_NAMES`,
+  which `ALLOWED_TOOL_NAMES` and the subagent do not have, and `approvalGuard` has
+  an `ask` rule for it.
+- The chat shows no value (`secret-display.ts`). The input of a call and the
+  approval card have a mask in place of each, and the card tells which are new or
+  changed, as all masks look alike. The result of a marked call is left out as a
+  whole: no parser finds every value in the text of `kubectl`. An error and a
+  denial stay.
+- The masks are for the events only. The tool runs with the input itself, and
+  `updatedInput` of `canUseTool` has to be that one: with the masked input the mask
+  would be written to the cluster, and nothing would report it.
+- `transcript.json` is written from the events, so it has no value either. A file
+  without `secretsHidden` is of a version that did not hide them:
+  `maskTranscript` does it when the chat loads, and the file is written again.
+- The rest cannot be hidden here: the answer of Claude can quote a value, Claude
+  Code keeps the whole conversation in its own files to resume it, and with Remote
+  Control on, claude.ai shows the calls and the approvals as they are.
+
 Remote Control connects the running session to claude.ai (`remote-control.ts`).
 `enableRemoteControl` is in the SDK but not in its types, so it is called
 through a type of our own and its absence is an error in the dialog. A remote
@@ -365,8 +380,8 @@ client must not get around `PermissionBroker`:
 - Its "always allow" adds an allow rule to the session, after which Claude Code
   runs the tool without `canUseTool`. `approvalGuard` therefore gives every
   session `ask` rules for the gated tools and the external servers, as an `ask`
-  rule wins over an allow rule. A new gated tool belongs in
-  `MUTATING_TOOL_NAMES`, or it needs a rule there. The rule names a server as
+  rule wins over an allow rule. A new gated tool belongs in `MUTATING_TOOL_NAMES`
+  or `SENSITIVE_TOOL_NAMES` of the library, or it needs a rule there. The rule names a server as
   Claude Code does in the names of the tools, with `_` for other characters; a
   rule with the name as configured matches nothing, without a word.
 - It can switch the permission mode of Claude Code, and the chat follows
@@ -505,8 +520,8 @@ request goes to the new bridge.
 - `menuItemFor` takes one API version from the class's `apiBase`, which is not always the one the host reads:
   `PodDisruptionBudget` has `policy/v1beta1` there, and the objects of a current cluster are `policy/v1`, so its item would
   never show. `built-in-kinds.ts` gives the versions of such a kind, the `allowedUsableVersions` of its API in the host.
-- `Secret` has no "Ask Claude" item: the manifest is ticked in the dialog by default, and `freelens_resources` returns the
-  values of a Secret as they are.
+- `Secret` has no "Ask Claude" item: the questions of the dialog are about the manifest, and `freelens_resources` leaves
+  the values out of it.
 - The items for custom resources are written out from `custom-resources.ts`, as the host has no model class for them.
   The host shows an item only where its `kind` and one of its `apiVersions` equal the object's, and reads
   `kubeObjectMenuItems` once, when the extension is registered, so an item can neither match any custom resource nor
@@ -678,9 +693,11 @@ the bundle.
   leaves it for a consumer's bundler and the page has no `process`.
 - **Main**: Node builtins (`node:*` and bare) and `electron` stay external.
   Bundled packages resolve with Vite's server conditions, so main gets their
-  Node builds rather than their browser builds. Rolldown builds main for the
+  Node builds rather than their browser builds. The condition `freelens-source`
+  comes before them, for the sources of `@freelensapp/agent-tools` (see below).
+  Rolldown builds main for the
   `node` platform: a bundled CommonJS package (the Node build of `yaml`, which
-  `kube-format.ts` imports) `require()`s the builtins, and in an ES module
+  `@freelensapp/agent-tools` imports) `require()`s the builtins, and in an ES module
   there is no `require`. For the browser platform Rolldown turns
   such a call into a shim that throws when the module is evaluated, so the
   extension would fail to load; for the `node` platform it creates `require`
@@ -702,6 +719,43 @@ the bundle.
 - The Agent SDK is bundled and always gets `pathToClaudeCodeExecutable`, the
   user's Claude Code. Without it the SDK looks for its own native binary next
   to `import.meta.url`, which in the bundle is `dist/main.js`.
+
+### The library of the Kubernetes tools
+
+`@freelensapp/agent-tools` has the tools, the classification of their calls and
+the descriptions for the approval cards. `mcp-server.ts` wraps the list of its
+`createTools` for the Agent SDK. A version from npm carries the library twice:
+the TypeScript in `src/`, and the JavaScript with the declarations in `dist/`. In
+its `exports`, the condition `freelens-source` leads to `src/`. This repository
+sets the condition in three places, and each falls back without a word when it
+is missing and the package has a `dist/`:
+
+| Where                | Setting                  | Reads                                                 |
+| -------------------- | ------------------------ | ----------------------------------------------------- |
+| `vite.config.mjs`    | `resolve.conditions`     | `src/`, which the source map shows in a debugger      |
+| `vitest.config.ts`   | `ssr.resolve.conditions` | `src/`, so the tests run what the bundle has          |
+| `tsconfig.base.json` | `customConditions`       | `dist/*.d.ts`, or `src/` in a package without `dist/` |
+
+TypeScript prefers the declarations because `types` is the first condition of the
+package. That keeps the sources of the library out of the type check here, where
+they would be checked under the options of this repository.
+
+To try a version that is not released, change the dependency:
+
+- **A branch of the library on GitHub**:
+  `pnpm add -D "github:freelensapp/freelens-agent-tools#main"`. The repository has
+  no `dist/`, and nothing builds one: the bundle, the tests and the type check all
+  read `src/`. `pnpm-lock.yaml` pins the commit, so run the command again after a
+  push to the branch.
+- **Changes that are not pushed**: `pnpm pack:dev` in the checkout of the library,
+  then `pnpm add -D <path of the .tgz>` here. Do not pack without a build: an old
+  `dist/` gets into the package, and the type check then reads its declarations
+  while the bundle has the new sources. The path is of one machine, so never
+  commit it.
+
+Then build and check it as in "Checking the Extension in Freelens Dev". Before a
+release of the extension, go back to a version from npm with
+`pnpm add -D @freelensapp/agent-tools@^<version>`.
 
 ### Decorators
 
